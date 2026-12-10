@@ -98,6 +98,7 @@ export function envForProfile(profileDir: string | null): Record<string, string 
   }
 }
 
+/** accountUuid da conta logada no perfil, lido do .claude.json dele. */
 export function accountOf(dir: string): string | null {
   const files = [path.join(dir, '.claude.json')]
   if (isDefaultDir(dir)) files.push(path.join(os.homedir(), '.claude.json'))

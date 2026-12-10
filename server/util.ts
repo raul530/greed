@@ -75,6 +75,7 @@ function blockText(block: { type?: string; text?: unknown; tool_name?: unknown }
   return readable(block)
 }
 
+/** Resumo de uma linha do resultado de uma tool: texto dos blocos e JSON em campo: valor. */
 export function summarizeToolResult(content: unknown): string {
   const text = Array.isArray(content)
     ? content.map((b) => blockText(isRecord(b) ? b : {})).join(' · ')

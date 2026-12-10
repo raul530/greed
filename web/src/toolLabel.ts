@@ -1,3 +1,4 @@
+/** Nome legível de uma tool: `mcp__servidor__fazAlgo` vira `servidor · faz Algo`. */
 export function toolLabel(name: string): string {
   if (!name.startsWith('mcp__')) return name
   const parts = name.slice('mcp__'.length).split('__')

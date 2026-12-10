@@ -72,8 +72,11 @@ function textOf(content: unknown): string {
     .trim()
 }
 
+const HARNESS_TAG =
+  /^<(system-reminder|command-name|command-message|local-command-[a-z]+|task-notification)>/
+
 function isNoise(text: string): boolean {
-  return !text || text.startsWith('<system-reminder>') || text.startsWith('<command-name>')
+  return !text || HARNESS_TAG.test(text)
 }
 
 interface ThreadInfo {
@@ -83,6 +86,7 @@ interface ThreadInfo {
   account: string | null
 }
 
+/** Pasta, título, prévia e conta dona de uma thread, lidos do começo e do fim do arquivo. */
 export function describeThread(file: string): ThreadInfo {
   const lines = [...readLines(file, HEAD_BYTES), ...readLines(file, TAIL_BYTES, true)]
   let cwd = ''
@@ -97,7 +101,7 @@ export function describeThread(file: string): ThreadInfo {
     if (!agent && typeof d.agentName === 'string') agent = d.agentName
     if (typeof d.lastPrompt === 'string') preview = d.lastPrompt
     if (d.type === 'session-owner' && typeof d.accountUuid === 'string') account = d.accountUuid
-    if (!firstUser && d.type === 'user' && !d.isMeta && !d.isSidechain) {
+    if (!firstUser && d.type === 'user' && !d.isMeta && !d.isSidechain && !d.isCompactSummary) {
       const text = textOf((d.message as { content?: unknown } | undefined)?.content)
       if (!isNoise(text)) firstUser = text
     }
@@ -133,6 +137,10 @@ function projectRoots(profileDirs: string[]): Map<string, string[]> {
   return roots
 }
 
+/**
+ * Threads de todas as contas da máquina, mais recentes primeiro, uma vez cada.
+ * Com `query`, busca em todas pelo id, título, pasta e prévia.
+ */
 export function listThreads(limit: number, query = ''): ClaudeThread[] {
   const profiles = listProfiles()
   const owners = new Map<string, string>()
@@ -183,6 +191,7 @@ export function listThreads(limit: number, query = ''): ClaudeThread[] {
   return out
 }
 
+/** Arquivo mais novo de uma thread entre as pastas dos perfis dados (todos, por padrão). */
 export function findThreadFile(
   threadId: string,
   profileDirs = listProfiles().map((p) => p.dir),
@@ -203,6 +212,10 @@ export function findThreadFile(
   return newest
 }
 
+/**
+ * Garante que a conta que vai retomar a thread enxergue a cópia mais nova dela:
+ * copia o arquivo e a pasta ao lado quando a conta não tem a cópia ou tem uma velha.
+ */
 export function bringThreadTo(profileDir: string, threadId: string): void {
   const newest = findThreadFile(threadId)
   if (!newest || mtime(findThreadFile(threadId, [profileDir])) >= mtime(newest)) return
@@ -217,7 +230,7 @@ export function bringThreadTo(profileDir: string, threadId: string): void {
 }
 
 function entriesFor(raw: Record<string, unknown>, ts: number): TranscriptEntry[] {
-  if (raw.isSidechain || raw.isMeta) return []
+  if (raw.isSidechain || raw.isMeta || raw.isCompactSummary) return []
   const message = raw.message as { content?: unknown } | undefined
   if (raw.type === 'user') {
     const text = textOf(message?.content)
@@ -241,6 +254,7 @@ function entriesFor(raw: Record<string, unknown>, ts: number): TranscriptEntry[]
   return out
 }
 
+/** As últimas entradas de uma thread, já no formato do transcript do card. */
 export async function readThreadEntries(file: string): Promise<TranscriptEntry[]> {
   const rl = readline.createInterface({
     input: fs.createReadStream(file, { encoding: 'utf8' }),

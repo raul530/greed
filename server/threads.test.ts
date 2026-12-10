@@ -2,7 +2,13 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { bringThreadTo, findThreadFile, listThreads } from './threads'
+import {
+  bringThreadTo,
+  describeThread,
+  findThreadFile,
+  listThreads,
+  readThreadEntries,
+} from './threads'
 
 const home = fs.mkdtempSync(path.join(os.tmpdir(), 'greed-threads-'))
 const oldHome = process.env.HOME
@@ -102,5 +108,24 @@ describe('bringThreadTo', () => {
     bringThreadTo(shared, 'renamed')
     bringThreadTo(work, 'renamed')
     expect(fs.readFileSync(file, 'utf8')).toContain('marca')
+  })
+})
+
+describe('importação', () => {
+  it('deixa de fora avisos do harness e resumos de compactação', async () => {
+    const file = thread(
+      perso,
+      'ruidosa',
+      [
+        user('<task-notification>agente terminou</task-notification>'),
+        user('<local-command-stdout>ok</local-command-stdout>'),
+        { ...user('resumo da conversa anterior'), isCompactSummary: true },
+        user('pergunta de verdade'),
+      ],
+      500,
+    )
+    const texts = (await readThreadEntries(file)).map((e) => (e.kind === 'user' ? e.text : ''))
+    expect(texts).toEqual(['pergunta de verdade'])
+    expect(describeThread(file).title).toBe('pergunta de verdade')
   })
 })
