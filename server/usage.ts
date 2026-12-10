@@ -1,6 +1,6 @@
 // Consumo da assinatura Claude, lido do mesmo endpoint que o /usage do Claude Code.
-// O token OAuth fica no chaveiro (macOS) ou em ~/.claude/.credentials.json e NUNCA
-// sai daqui: pro navegador vão só os percentuais já mastigados.
+// O token OAuth fica no chaveiro (macOS) ou em <pasta do perfil>/.credentials.json e
+// NUNCA sai daqui: pro navegador vão só os percentuais já mastigados.
 import { execFile } from 'node:child_process'
 import crypto from 'node:crypto'
 import fs from 'node:fs'
@@ -8,12 +8,11 @@ import os from 'node:os'
 import path from 'node:path'
 import { promisify } from 'node:util'
 import type { UsageExtra, UsageLimit, UsageSample, UsageSnapshot } from '../shared/types'
-import { defaultProfileDir } from './profiles'
+import { defaultProfileDir, keychainServiceFor } from './profiles'
 
 const execFileAsync = promisify(execFile)
 
 const USAGE_URL = 'https://api.anthropic.com/api/oauth/usage'
-const KEYCHAIN_SERVICE = 'Claude Code-credentials'
 /** de quanto em quanto tempo a gente bate no endpoint */
 export const POLL_MS = 30_000
 /** o endpoint limita taxa: nunca duas leituras coladas, nem no botão Atualizar */
@@ -122,27 +121,16 @@ async function readToken(st: ProfileUsage, force = false): Promise<string> {
   let value: string | null = fromEnv && fromEnv.trim() ? fromEnv.trim() : null
 
   if (!value && process.platform === 'darwin') {
-    const services = [
-      ...(st.dir
-        ? [
-            `${KEYCHAIN_SERVICE}-${crypto.createHash('sha256').update(st.dir).digest('hex').slice(0, 8)}`,
-          ]
-        : []),
-      KEYCHAIN_SERVICE,
-    ]
-    for (const service of services) {
-      try {
-        const { stdout } = await execFileAsync('security', [
-          'find-generic-password',
-          '-s',
-          service,
-          '-w',
-        ])
-        value = tokenFromJson(stdout)
-        if (value) break
-      } catch {
-        // sem essa entrada no chaveiro — tenta a próxima, depois o arquivo
-      }
+    try {
+      const { stdout } = await execFileAsync('security', [
+        'find-generic-password',
+        '-s',
+        keychainServiceFor(st.dir),
+        '-w',
+      ])
+      value = tokenFromJson(stdout)
+    } catch {
+      // sem essa entrada no chaveiro — cai no arquivo
     }
   }
   if (!value) {

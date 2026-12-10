@@ -47,6 +47,11 @@ export function listProfiles(): Profile[] {
   )
 }
 
+/** A pasta do perfil quando ela é uma conta conhecida; null para qualquer outro valor. */
+export function knownProfile(raw: unknown): string | null {
+  return typeof raw === 'string' && listProfiles().some((p) => p.dir === raw) ? raw : null
+}
+
 /** Perfil usado quando a sessão não escolheu: o do ambiente do servidor, senão ~/.claude. */
 export function defaultProfileDir(): string | null {
   const fromEnv = process.env.CLAUDE_CONFIG_DIR?.trim()
@@ -55,6 +60,13 @@ export function defaultProfileDir(): string | null {
 }
 
 const KEYCHAIN = 'Claude Code-credentials'
+/** o resultado de loginIsScoped vale por esse tempo: cada ask, /btw e board passa por aqui */
+const SCOPED_TTL_MS = 60_000
+const scopedCache = new Map<string, { value: boolean; at: number }>()
+
+function scopedService(dir: string): string {
+  return `${KEYCHAIN}-${crypto.createHash('sha256').update(dir).digest('hex').slice(0, 8)}`
+}
 
 function keychainExpiry(service: string): number {
   try {
@@ -72,8 +84,11 @@ function keychainExpiry(service: string): number {
 
 function loginIsScoped(dir: string): boolean {
   if (process.platform !== 'darwin') return false
-  const scoped = `${KEYCHAIN}-${crypto.createHash('sha256').update(dir).digest('hex').slice(0, 8)}`
-  return keychainExpiry(scoped) > keychainExpiry(KEYCHAIN)
+  const hit = scopedCache.get(dir)
+  if (hit && Date.now() - hit.at < SCOPED_TTL_MS) return hit.value
+  const value = keychainExpiry(scopedService(dir)) > keychainExpiry(KEYCHAIN)
+  scopedCache.set(dir, { value, at: Date.now() })
+  return value
 }
 
 /**
@@ -92,6 +107,15 @@ export function envForProfile(profileDir: string | null): Record<string, string 
     ANTHROPIC_API_KEY: undefined,
     CLAUDE_CONFIG_DIR: dir && (!isDefault || loginIsScoped(dir)) ? dir : undefined,
   }
+}
+
+/**
+ * Entrada do chaveiro que o CLI lê para o perfil: a com sufixo só quando
+ * envForProfile põe CLAUDE_CONFIG_DIR, a sem sufixo nos outros casos.
+ */
+export function keychainServiceFor(profileDir: string | null): string {
+  const scoped = envForProfile(profileDir).CLAUDE_CONFIG_DIR
+  return scoped ? scopedService(scoped) : KEYCHAIN
 }
 
 /** Comando de terminal que refaz o login da assinatura no perfil. */
