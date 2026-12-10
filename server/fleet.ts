@@ -74,7 +74,7 @@ export class FleetLog {
       kind: item.kind,
       name: item.name,
       detail: frozen ? (prev as FleetSpan).detail : item.detail,
-      result: frozen && item.detail ? item.detail : (prev?.result ?? null),
+      result: frozen && item.detail !== prev?.detail ? item.detail : (prev?.result ?? null),
       target: item.target ?? prev?.target ?? null,
       tool: item.tool ?? prev?.tool ?? null,
       status: item.status,
