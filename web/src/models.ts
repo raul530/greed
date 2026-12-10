@@ -27,16 +27,6 @@ export const EFFORTS: Option[] = [
   { value: 'max', label: 'Máximo' },
 ]
 
-export function modelLabel(value: string | null | undefined): string {
-  const found = MODELS.find((m) => m.value === (value ?? ''))
-  return found ? found.label : (value ?? 'Padrão')
-}
-
-export function effortLabel(value: string | null | undefined): string {
-  const found = EFFORTS.find((e) => e.value === (value ?? ''))
-  return found ? found.label : (value ?? 'Padrão')
-}
-
 // Política de permissão por chat.
 export const PERMISSION_MODES: Option[] = [
   { value: 'default', label: 'Perguntar sempre' },

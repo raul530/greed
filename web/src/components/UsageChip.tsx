@@ -1,6 +1,7 @@
 import { Gauge } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
 import type { SessionUsage } from '../../../shared/types'
+import { useDismiss } from './useDismiss'
 
 /** 950 → "950", 4200 → "4.2k", 142000 → "142k", 1300000 → "1.30M", 2e9 → "2.00B" */
 export function fmtTokens(n: number): string {
@@ -36,21 +37,7 @@ export function UsageChip({ usage }: { usage: SessionUsage | null | undefined })
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  useDismiss(open, ref, () => setOpen(false))
 
   const total = usage ? usage.input + usage.output + usage.cacheRead + usage.cacheWrite : 0
   const window_ = usage?.contextWindow || DEFAULT_WINDOW

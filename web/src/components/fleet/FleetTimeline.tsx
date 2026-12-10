@@ -58,7 +58,7 @@ export function FleetTimeline({ units, windowStart, windowEnd, now }: Props) {
         <span className="fl-lane-label fl-ruler-corner">janela</span>
         <div className="fl-track fl-ruler-track">
           {ticks.map((t, i) => (
-            <span key={t} className="fl-tick" style={{ left: `${(i / TICKS) * 100}%` }}>
+            <span key={i} className="fl-tick" style={{ left: `${(i / TICKS) * 100}%` }}>
               <i>{i === TICKS ? 'agora' : clock(t)}</i>
             </span>
           ))}
@@ -88,9 +88,9 @@ export function FleetTimeline({ units, windowStart, windowEnd, now }: Props) {
                   {lane.tokens > 0 && <em>{shortTokens(lane.tokens)}</em>}
                 </span>
                 <div className="fl-track">
-                  {ticks.slice(1, TICKS).map((t, i) => (
+                  {ticks.slice(1, TICKS).map((_, i) => (
                     <span
-                      key={t}
+                      key={i}
                       className="fl-grid"
                       style={{ left: `${((i + 1) / TICKS) * 100}%` }}
                     />

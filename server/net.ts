@@ -80,6 +80,10 @@ export interface HostGuard {
   allowsOrigin(origin: string | undefined): boolean
 }
 
+/**
+ * Guarda de Host e Origin do servidor: aceita loopback, o endereço do bind e
+ * GREED_ALLOWED_HOSTS. Fora do loopback, Host e Origin passam a ser obrigatórios.
+ */
 export function createHostGuard(opts: {
   bindHost?: string | null
   allowedHosts?: string | null

@@ -68,7 +68,10 @@ export function App() {
   useEffect(() => {
     void api
       .profiles()
-      .then(({ profiles: list, default: def }) => setProfiles({ list, default: def }))
+      .then(({ profiles: list, default: def }) => {
+        const next = { list, default: def }
+        setProfiles((cur) => (JSON.stringify(cur) === JSON.stringify(next) ? cur : next))
+      })
       .catch(() => {})
   }, [modal])
   const [theme, setTheme] = useState<ThemePref>(loadTheme)
@@ -117,6 +120,21 @@ export function App() {
   const call = useCallback((p: Promise<unknown>) => {
     p.catch((err) => console.error('[greed] ação falhou:', err))
   }, [])
+
+  useEffect(() => {
+    if (!btwSession) return
+    let alive = true
+    void api
+      .sessionCommands(btwSession)
+      .then(({ btw }) => {
+        if (!alive) return
+        for (const exchange of btw) dispatch({ type: 'server', msg: { type: 'btw', exchange } })
+      })
+      .catch(() => {})
+    return () => {
+      alive = false
+    }
+  }, [btwSession])
 
   // estáveis de propósito: o SessionCard é memo e só redesenha quando os dados dele mudam
   const openBtw = useCallback(
@@ -210,6 +228,14 @@ export function App() {
     [send],
   )
 
+  const openFromFleet = useCallback(
+    (id: string) => {
+      setView('board')
+      requestAnimationFrame(() => focusCard(id))
+    },
+    [focusCard],
+  )
+
   // Atalhos: ⌘/Ctrl+1..9 foca card (control groups de RTS), ⌘/Ctrl+K novo chat, Esc fecha
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -229,7 +255,7 @@ export function App() {
           return
         }
       }
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' && !e.defaultPrevented) {
         setExpandedId(null)
         setModal('none')
         setHistoryOpen(false)
@@ -367,10 +393,7 @@ export function App() {
           sessions={state.sessions}
           runs={state.fleetRuns}
           spans={state.fleetSpans}
-          onOpen={(id) => {
-            setView('board')
-            requestAnimationFrame(() => focusCard(id))
-          }}
+          onOpen={openFromFleet}
         />
       ) : openSessions.length === 0 ? (
         <div className="empty-state">

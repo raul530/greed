@@ -1,5 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { FleetRun, FleetSpan, SessionMeta } from '../../../../shared/types'
+import { fmtTokens } from '../UsageChip'
+
+export const KIND_GLYPH: Record<FleetSpan['kind'], string> = {
+  tool: '⚙',
+  subagent: '⧉',
+  task: '⌁',
+}
 
 /** tools cujo alvo é um arquivo do repo — são elas que alimentam o mapa de recon */
 const PATH_TOOLS = new Set([
@@ -20,7 +27,6 @@ const PULSE_SLOTS = 48
 export interface FleetLane {
   /** sessionId, ou sessionId:itemId quando a raia é de um subagente */
   id: string
-  sessionId: string
   label: string
   detail: string
   kind: 'main' | 'subagent' | 'task'
@@ -38,8 +44,6 @@ export interface FleetLane {
 export interface FleetUnit {
   session: SessionMeta
   run: FleetRun | null
-  spans: FleetSpan[]
-  running: FleetSpan[]
   roots: FleetSpan[]
   childrenOf: (itemId: string) => FleetSpan[]
   lanes: FleetLane[]
@@ -54,15 +58,12 @@ export interface ReconFile {
   path: string
   tool: string
   ts: number
-  sessionId: string
   status: FleetSpan['status']
   hits: number
 }
 
 export interface FleetModel {
   units: FleetUnit[]
-  lanes: FleetLane[]
-  spans: FleetSpan[]
   feed: FleetSpan[]
   liveUnits: number
   runningAgents: number
@@ -139,12 +140,18 @@ export function buildFleet(
   for (const run of runList) if (!lastRunOf.has(run.sessionId)) lastRunOf.set(run.sessionId, run)
 
   const units: FleetUnit[] = []
-  const lanes: FleetLane[] = []
 
   for (const [sessionId, spans] of bySession) {
     const session = sessions[sessionId]
     if (!session) continue // sessão apagada: o log ainda tem rastro, a tela não precisa
     const byItem = new Map(spans.map((s) => [s.itemId, s]))
+    const kids = new Map<string, FleetSpan[]>()
+    for (const s of spans) {
+      if (!s.parentId) continue
+      const list = kids.get(s.parentId)
+      if (list) list.push(s)
+      else kids.set(s.parentId, [s])
+    }
     // tools com trabalho pendurado nelas: cada uma abre uma raia
     const hosts = new Set<string>()
     for (const s of spans) if (s.parentId && byItem.has(s.parentId)) hosts.add(s.parentId)
@@ -169,7 +176,6 @@ export function buildFleet(
       if (!lane) {
         lane = {
           id: `${sessionId}:${owner.itemId}`,
-          sessionId,
           label: agent?.name ?? owner.name,
           detail: agent?.detail ?? owner.detail,
           kind: (agent ?? owner).kind === 'task' ? 'task' : 'subagent',
@@ -195,7 +201,6 @@ export function buildFleet(
 
     const trunk: FleetLane = {
       id: sessionId,
-      sessionId,
       label: 'tronco',
       detail: session.title,
       kind: 'main',
@@ -211,14 +216,11 @@ export function buildFleet(
       ...[...subLanes.values()].sort((a, b) => a.startedAt - b.startedAt),
     ].filter((lane) => lane.spans.length > 0 || lane.envelope)
 
-    lanes.push(...unitLanes)
     units.push({
       session,
       run,
-      spans,
-      running,
       roots,
-      childrenOf: (itemId: string) => spans.filter((s) => s.parentId === itemId),
+      childrenOf: (itemId: string) => kids.get(itemId) ?? [],
       lanes: unitLanes,
       agents: subLanes.size,
       tools: spans.filter((s) => s.kind === 'tool').length,
@@ -235,8 +237,6 @@ export function buildFleet(
     units.push({
       session,
       run,
-      spans: [],
-      running: [],
       roots: [],
       childrenOf: () => [],
       lanes: [],
@@ -283,7 +283,6 @@ export function buildFleet(
       path: span.target,
       tool: span.name,
       ts: span.startedAt,
-      sessionId: span.sessionId,
       status: span.status,
       hits: 1,
     })
@@ -291,8 +290,6 @@ export function buildFleet(
 
   return {
     units,
-    lanes,
-    spans: all,
     feed: [...all].reverse().slice(0, 120),
     liveUnits: units.filter((u) => u.live).length,
     runningAgents: all.filter((s) => s.kind !== 'tool' && s.status === 'running').length,
@@ -341,8 +338,5 @@ export function dur(ms: number): string {
 }
 
 export function shortTokens(n: number): string {
-  if (n <= 0) return '—'
-  if (n < 1000) return String(n)
-  if (n < 1_000_000) return `${(n / 1000).toFixed(n < 10_000 ? 1 : 0)}k`
-  return `${(n / 1_000_000).toFixed(1)}M`
+  return n <= 0 ? '—' : fmtTokens(n)
 }

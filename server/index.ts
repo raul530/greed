@@ -12,7 +12,7 @@ import { buildInsights, buildMonth } from './insights'
 import { SessionManager } from './manager'
 import { exportMemory, importMemory, memoryLength, warmMemory } from './memory'
 import { createHostGuard } from './net'
-import { defaultProfileDir, listProfiles } from './profiles'
+import { defaultProfileDir, knownProfile, listProfiles } from './profiles'
 import { describeThread, findThreadFile, listThreads, readThreadEntries } from './threads'
 import { ProjectRegistry } from './projects'
 import { store } from './store'
@@ -40,6 +40,20 @@ app.use((req, res, next) => {
 
 // corpo cru, para as rotas que recebem arquivo (anexos, memória importada)
 const rawBody = express.raw({ type: '*/*', limit: '64mb' })
+
+// Rota de upload só aceita o que a própria interface manda: octet-stream obriga
+// preflight num POST cross-site, e uma Origin de fora é recusada. Vai antes do rawBody.
+const uploadOnly: express.RequestHandler = (req, res, next) => {
+  if (!req.is('application/octet-stream')) {
+    res.status(400).json({ error: 'Envie o arquivo como octet-stream' })
+    return
+  }
+  if (req.headers.origin && !guard.allowsOrigin(req.headers.origin)) {
+    res.status(403).json({ error: 'Origin não permitida' })
+    return
+  }
+  next()
+}
 
 const projects = new ProjectRegistry()
 const server = http.createServer(app)
@@ -107,7 +121,7 @@ hub.onMessage((msg) => {
       manager.setPermissionMode(msg.sessionId, msg.mode)
       break
     case 'set_profile':
-      manager.setProfile(msg.sessionId, msg.profile)
+      manager.setProfile(msg.sessionId, knownProfile(msg.profile))
       break
   }
 })
@@ -139,8 +153,7 @@ app.get('/api/insights/month', async (_req, res) => {
 
 // leitura sob demanda (botão "Atualizar"), fora do ritmo do poller
 app.get('/api/usage', async (req, res) => {
-  const raw = req.query.profile ? String(req.query.profile) : null
-  const profile = raw && listProfiles().some((p) => p.dir === raw) ? raw : null
+  const profile = knownProfile(req.query.profile)
   try {
     const usage = await fetchUsage(profile)
     if (!profile) {
@@ -249,16 +262,9 @@ app.get('/api/projects/:id/memory/export', (req, res) => {
 })
 
 // Recebe o arquivo exportado e junta à memória do projeto. O conteúdo vai parar
-// no system prompt de toda sessão do projeto, então a rota só aceita o que a
-// própria interface manda: octet-stream obriga preflight num POST cross-site, e
-// uma Origin de fora é recusada.
-app.post('/api/projects/:id/memory/import', rawBody, async (req, res) => {
+// no system prompt de toda sessão do projeto, por isso passa pelo uploadOnly.
+app.post('/api/projects/:id/memory/import', uploadOnly, rawBody, async (req, res) => {
   try {
-    if (!req.is('application/octet-stream')) throw new Error('Envie o arquivo como octet-stream')
-    if (req.headers.origin && !guard.allowsOrigin(req.headers.origin)) {
-      res.status(403).json({ error: 'Origin não permitida' })
-      return
-    }
     const project = projects.get(req.params.id)
     if (!project) throw new Error('Projeto não encontrado')
     if (!Buffer.isBuffer(req.body) || req.body.length === 0) throw new Error('Arquivo vazio')
@@ -333,7 +339,7 @@ app.post('/api/sessions', (req, res) => {
       effort ?? null,
       permissionMode,
       codebasePath ?? null,
-      profile ?? null,
+      knownProfile(profile),
       Array.isArray(attachments) ? attachments : [],
     )
     res.json(session)
@@ -373,7 +379,7 @@ function saveAttachment(
   return { name: safeName, rel: path.join('greed-anexos', safeName), abs, bytes: body }
 }
 
-app.post('/api/sessions/:id/attachments', rawBody, (req, res) => {
+app.post('/api/sessions/:id/attachments', uploadOnly, rawBody, (req, res) => {
   try {
     const projectPath = manager.projectPathForSession(req.params.id)
     if (!projectPath) throw new Error('Sessão não encontrada')
@@ -386,7 +392,7 @@ app.post('/api/sessions/:id/attachments', rawBody, (req, res) => {
 })
 
 // Mesma coisa, mas por projeto: usado pelo modal de novo chat, onde ainda não há sessão.
-app.post('/api/projects/:id/attachments', rawBody, (req, res) => {
+app.post('/api/projects/:id/attachments', uploadOnly, rawBody, (req, res) => {
   try {
     const project = projects.get(req.params.id)
     if (!project) throw new Error('Projeto não encontrado')
@@ -434,7 +440,7 @@ app.get('/preview/:id/*', (req, res) => {
   const asked = Number(req.query.root)
   const first = Number.isInteger(asked) ? roots[asked] : undefined
   const candidates = first ? [first, ...roots.filter((r) => r !== first)] : roots
-  const rel = decodeURIComponent(String((req.params as Record<string, string>)[0] ?? ''))
+  const rel = String((req.params as Record<string, string>)[0] ?? '')
   let real = ''
   let realRoot = ''
   for (const root of candidates) {
@@ -452,6 +458,10 @@ app.get('/preview/:id/*', (req, res) => {
   if (!real || !realRoot) {
     res.status(404).send('arquivo não encontrado')
     return
+  }
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  if (!/\.pdf$/i.test(real)) {
+    res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-popups')
   }
   // ?download=1 faz o navegador salvar em vez de abrir
   if (req.query.download) res.download(real)

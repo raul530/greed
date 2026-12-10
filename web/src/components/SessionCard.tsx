@@ -322,6 +322,7 @@ export const SessionCard = memo(function SessionCard(props: Props) {
         />
         {permissions[0]?.toolName === 'AskUserQuestion' ? (
           <QuestionDock
+            key={permissions[0].id}
             request={permissions[0]}
             queued={permissions.length - 1}
             onAnswer={(requestId, answers) =>

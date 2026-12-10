@@ -22,6 +22,7 @@ import path from 'node:path'
 // TREE/<s>. O padding custa ~2x em disco e compra O(1) em toda leitura.
 const LOG_REC = 320
 const TREE_REC = 288
+const ENTRY_TOP = Math.min(TREE_REC - 8, LOG_REC - 40)
 
 /** blocos até este tamanho comprimem a partir do log cru, não dos resumos */
 const RAW_MAX = 16
@@ -127,6 +128,7 @@ export function cover(T: number, budget: number): Array<[number, number]> {
 function clampBytes(text: string, max: number): string {
   let out = text.replace(/\s+/g, ' ').trim()
   if (Buffer.byteLength(out) <= max) return out
+  out = out.slice(0, max)
   // corta por caractere até caber; o '…' também custa bytes
   while (out.length > 0 && Buffer.byteLength(`${out}…`) > max) out = out.slice(0, -1)
   return `${out}…`
@@ -218,8 +220,7 @@ export function readConfig(dir: string): Config {
     if (k in KNOBS && Number.isInteger(v) && v > 0) out[k as Knob] = v
   }
   // teto do OptMem: uma memória tem que caber nos registros de largura fixa
-  const top = Math.min(TREE_REC - 8, LOG_REC - 40)
-  if (out.ENTRY_CHARS > top) out.ENTRY_CHARS = top
+  if (out.ENTRY_CHARS > ENTRY_TOP) out.ENTRY_CHARS = ENTRY_TOP
   const env = Number(process.env.GREED_WAKE_LINES)
   if (Number.isInteger(env) && env > 0) out.WAKE_LINES = env
   return out
@@ -429,16 +430,19 @@ export function coverLines(dir: string, budget: number): CoverLine[] {
       return
     }
     const mid = (lo + hi) >> 1
-    emit(lo, mid, true)
     emit(mid, hi, true)
+    emit(lo, mid, true)
   }
-  for (const [lo, hi] of cover(T, budget)) emit(lo, hi, false)
-  return out
+  for (const [lo, hi] of cover(T, budget).reverse()) emit(lo, hi, false)
+  return out.reverse()
 }
 
 // ---------------------------------------------------------------- lookup
 
-/** Busca literal (regex) em todas as memórias já registradas, das mais novas para trás. */
+/**
+ * Busca por regex, sem diferenciar maiúsculas, nas memórias já registradas,
+ * das mais novas para trás.
+ */
 export function recall(dir: string, pattern: string, max = 40): { hits: number; lines: string[] } {
   let re: RegExp
   try {
@@ -502,4 +506,3 @@ export function blockId(s: string): [number, number] {
 }
 
 export { clampBytes, ENTRY_TOP }
-const ENTRY_TOP = Math.min(TREE_REC - 8, LOG_REC - 40)

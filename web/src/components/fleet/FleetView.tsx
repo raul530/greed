@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { memo, useState } from 'react'
 import type { FleetRun, FleetSpan, SessionMeta } from '../../../../shared/types'
 import { FleetFeed } from './FleetFeed'
 import { FleetField } from './FleetField'
@@ -45,7 +45,7 @@ function Vital({ label, value, hot }: { label: string; value: string; hot?: bool
   )
 }
 
-export function FleetView({ sessions, runs, spans, onOpen }: Props) {
+export const FleetView = memo(function FleetView({ sessions, runs, spans, onOpen }: Props) {
   const [windowId, setWindowId] = useState<WindowId>('10m')
   const windowMs = WINDOWS.find((w) => w.id === windowId)!.ms
   const now = useNow(700)
@@ -167,4 +167,4 @@ export function FleetView({ sessions, runs, spans, onOpen }: Props) {
       </section>
     </main>
   )
-}
+})

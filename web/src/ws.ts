@@ -16,26 +16,28 @@ export function connectWS(
 
   const open = () => {
     const proto = location.protocol === 'https:' ? 'wss' : 'ws'
-    ws = new WebSocket(`${proto}://${location.host}/ws`)
-    ws.onopen = () => onStatus(true)
-    ws.onmessage = (ev) => {
+    const sock = new WebSocket(`${proto}://${location.host}/ws`)
+    ws = sock
+    sock.onopen = () => onStatus(true)
+    sock.onmessage = (ev) => {
       try {
         onMsg(JSON.parse(String(ev.data)) as ServerMsg)
       } catch {
         // mensagem malformada — ignora
       }
     }
-    ws.onclose = () => {
+    sock.onclose = () => {
+      if (ws !== sock) return
       onStatus(false)
       ws = null
       if (!closed) timer = window.setTimeout(open, 1000)
     }
-    ws.onerror = () => ws?.close()
+    sock.onerror = () => sock.close()
   }
   open()
 
   const revive = () => {
-    if (closed || (ws && ws.readyState === WebSocket.OPEN)) return
+    if (closed || (ws && ws.readyState <= WebSocket.OPEN)) return
     window.clearTimeout(timer)
     open()
   }

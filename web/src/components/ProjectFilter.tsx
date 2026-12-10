@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useDismiss } from './useDismiss'
 
 interface ProjectOnBoard {
   id: string
@@ -16,14 +17,7 @@ export function ProjectFilter({ projects, hidden, onToggle }: Props) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onDoc = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', onDoc)
-    return () => document.removeEventListener('mousedown', onDoc)
-  }, [open])
+  useDismiss(open, ref, () => setOpen(false))
 
   const hiddenCount = projects.filter((p) => hidden.has(p.id)).length
 

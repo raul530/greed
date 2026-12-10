@@ -8,6 +8,11 @@ export function truncate(text: string, max: number): string {
   return clean.length <= max ? clean : `${clean.slice(0, max - 1)}…`
 }
 
+/** Tira espaços, aspas e ponto final que o modelo põe em volta de um título ou descrição. */
+export function unquote(text: string): string {
+  return text.trim().replace(/^["'\u201c\u201d]+|["'\u201c\u201d.]+$/g, '')
+}
+
 /** Resumo de uma linha do input de uma tool, para chips e pedidos de permissão. */
 export function summarizeToolInput(toolName: string, input: unknown): string {
   try {

@@ -101,10 +101,13 @@ function listTranscripts(
 
 /**
  * Extrai as chamadas de um transcript. São dezenas de MB no total, então só
- * viram JSON as linhas que têm mesmo um usage de assistant.
+ * viram JSON as linhas que têm mesmo um usage de assistant. O Claude Code grava uma
+ * linha por bloco de conteúdo da resposta, todas com o mesmo message.id e o usage
+ * inteiro: a chamada conta uma vez só.
  */
 async function parseFile(file: string): Promise<Entry[]> {
   const entries: Entry[] = []
+  const seen = new Set<string>()
   const stream = fs.createReadStream(file, { encoding: 'utf8' })
   const rl = readline.createInterface({ input: stream, crlfDelay: Infinity })
   try {
@@ -117,6 +120,7 @@ async function parseFile(file: string): Promise<Entry[]> {
         sessionId?: string
         cwd?: string
         message?: {
+          id?: string
           model?: string
           usage?: {
             input_tokens?: number
@@ -142,6 +146,11 @@ async function parseFile(file: string): Promise<Entry[]> {
       const cacheRead = u.cache_read_input_tokens ?? 0
       const cacheWrite = u.cache_creation_input_tokens ?? 0
       if (input + cacheRead + cacheWrite + (u.output_tokens ?? 0) === 0) continue
+      const id = row.message?.id
+      if (id) {
+        if (seen.has(id)) continue
+        seen.add(id)
+      }
       entries.push({
         ts,
         model,

@@ -40,9 +40,13 @@ export function PreviewPane({ sessionId, title, files, initial, nonce, onReload,
   useEffect(() => setKey(initial), [initial])
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      onClose()
+    }
+    window.addEventListener('keydown', onKey, { capture: true })
+    return () => window.removeEventListener('keydown', onKey, { capture: true })
   }, [onClose])
 
   // arquivo escolhido sumiu (renomeado pelo agente): volta pro mais recente

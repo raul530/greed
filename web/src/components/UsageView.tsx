@@ -558,9 +558,11 @@ export function UsageView({ usage: wsUsage, error: wsError, profiles, defaultPro
                   <button
                     key={p.dir}
                     className={(account ?? defaultDir) === p.dir ? 'active' : ''}
-                    title={p.dir}
+                    data-tip={p.dir}
                     onClick={() => {
+                      if ((account ?? defaultDir) === p.dir) return
                       setAlt({ usage: null, error: null })
+                      setBusy(false)
                       setAccount(p.dir === defaultDir ? null : p.dir)
                     }}
                   >

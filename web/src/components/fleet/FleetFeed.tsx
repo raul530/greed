@@ -1,17 +1,11 @@
 import type { FleetSpan } from '../../../../shared/types'
 import type { SessionMeta } from '../../../../shared/types'
-import { clock, dur } from './useFleet'
+import { KIND_GLYPH, clock, dur } from './useFleet'
 
 interface Props {
   feed: FleetSpan[]
   sessions: Record<string, SessionMeta>
   now: number
-}
-
-const KIND_GLYPH: Record<FleetSpan['kind'], string> = {
-  tool: '⚙',
-  subagent: '⧉',
-  task: '⌁',
 }
 
 /** as sessões ganham um código curto e estável pra caber na coluna do feed */

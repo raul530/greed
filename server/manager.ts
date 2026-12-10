@@ -31,7 +31,7 @@ import type { Hub } from './hub'
 import { loadProjectMcpServers } from './mcp'
 import { staleSessions } from './archive'
 import { captureTurn, memoryLength, memorySince, memoryTools, renderMemory } from './memory'
-import { envForProfile, loginCommand } from './profiles'
+import { defaultProfileDir, envForProfile, loginCommand } from './profiles'
 import type { ProjectRegistry } from './projects'
 import { findAllFiles, PREVIEW_EXT, PREVIEW_MAX } from './preview'
 import { store } from './store'
@@ -355,7 +355,8 @@ export class SessionManager {
     const hay = (id: string) => {
       let h = hayOf.get(id)
       if (h === undefined) {
-        h = this.transcript(id)
+        h = store
+          .loadTranscript(id)
           .map((e) => {
             if (e.kind === 'tool') return `${e.summary}\n${e.result ?? ''}`
             return 'text' in e ? e.text : ''
@@ -454,11 +455,12 @@ export class SessionManager {
     this.save()
     this.hub.broadcast({ type: 'session', session })
     this.sendUserMessage(session.id, prompt, attachments)
+    const auto = session.title
     void generateTitle(prompt).then((title) => {
       if (!title) return
       const s = this.sessions.get(session.id)
       // se o usuário já renomeou na mão enquanto o modelo pensava, o dele vale
-      if (s && s.title === session.title) this.touch(s, { title })
+      if (s && s.title === auto) this.touch(s, { title })
     })
     return session
   }
@@ -471,6 +473,15 @@ export class SessionManager {
     title: string
     entries: TranscriptEntry[]
   }): SessionMeta {
+    const existing = [...this.sessions.values()].find((s) => s.sdkSessionId === opts.threadId)
+    if (existing) {
+      if (!existing.open) this.reopenCard(existing.id)
+      const account = (dir: string | null) => dir ?? defaultProfileDir()
+      if (account(existing.profile) !== account(opts.profile)) {
+        this.setProfile(existing.id, opts.profile)
+      }
+      return existing
+    }
     const project = this.projects.get(opts.projectId)
     if (!project) throw new Error('Projeto não encontrado')
     const session: SessionMeta = {
@@ -803,11 +814,13 @@ export class SessionManager {
 
   /** projeto renomeado: os chats guardam o nome junto, então acompanham */
   renameProject(projectId: string, name: string): void {
-    for (const session of this.sessions.values()) {
-      if (session.projectId === projectId && session.projectName !== name) {
-        this.touch(session, { projectName: name })
-      }
-    }
+    const renamed = [...this.sessions.values()].filter(
+      (s) => s.projectId === projectId && s.projectName !== name,
+    )
+    if (renamed.length === 0) return
+    for (const s of renamed) s.projectName = name
+    this.save()
+    for (const s of renamed) this.hub.broadcast({ type: 'session', session: s })
   }
 
   setModel(sessionId: string, model: string | null): void {
@@ -875,8 +888,12 @@ export class SessionManager {
     if (!session) return
     this.touch(session, { open: false, attention: null })
     const live = this.live.get(sessionId)
+    if (!live) {
+      this.evictTranscriptIfClosed(sessionId)
+      return
+    }
     // trabalhando ou aguardando permissão: continua em background; encerra no fim do turno
-    if (live && session.status === 'idle' && live.pending.size === 0) this.endLive(sessionId)
+    if (session.status === 'idle' && live.pending.size === 0) this.endLive(sessionId)
   }
 
   deleteSession(sessionId: string): void {
@@ -888,17 +905,13 @@ export class SessionManager {
       live.queue.end()
       live.abort.abort()
     }
-    const ending = this.ending.get(sessionId)
-    if (ending) {
-      clearTimeout(ending.timer)
-      ending.live.abort.abort()
-      this.ending.delete(sessionId)
-    }
+    this.abortEnding(sessionId)
     this.fleet.dropSession(sessionId)
     this.btw.delete(sessionId)
     this.sessions.delete(sessionId)
     this.transcripts.delete(sessionId)
     this.turnStart.delete(sessionId)
+    this.turnEnd.delete(sessionId)
     if (this.authored.delete(sessionId)) this.saveAuthored()
     store.deleteTranscript(sessionId)
     this.save()
@@ -922,6 +935,7 @@ export class SessionManager {
       s.attention = null
       s.autoArchivedAt = nowTs
       if (this.live.has(s.id)) this.endLive(s.id)
+      else this.evictTranscriptIfClosed(s.id)
     }
     this.save()
     for (const s of stale) this.hub.broadcast({ type: 'session', session: s })
@@ -944,15 +958,12 @@ export class SessionManager {
   shutdown(): void {
     for (const [sessionId, live] of this.live) {
       this.rejectAllPending(live, 'Servidor encerrando.')
+      this.settleAssistant(sessionId, live)
       live.queue.end()
       live.abort.abort()
       this.live.delete(sessionId)
     }
-    for (const [, e] of this.ending) {
-      clearTimeout(e.timer)
-      e.live.abort.abort()
-    }
-    this.ending.clear()
+    for (const sessionId of [...this.ending.keys()]) this.abortEnding(sessionId)
   }
 
   // ── internos ────────────────────────────────────────────────────────────
@@ -990,6 +1001,17 @@ export class SessionManager {
     else t.push(entry)
     store.saveTranscript(sessionId, t)
     this.hub.broadcast({ type: 'entry', sessionId, entry })
+  }
+
+  /** apaga o cursor da resposta que ficou em streaming sem a mensagem final chegar */
+  private settleAssistant(sessionId: string, live: LiveSession): void {
+    const id = live.currentAssistantId
+    if (!id) return
+    live.currentAssistantId = null
+    const cur = findEntry(this.transcript(sessionId), id)
+    if (cur?.kind === 'assistant' && cur.streaming) {
+      this.replaceEntry(sessionId, { ...cur, streaming: false })
+    }
   }
 
   // ── atividade viva do turno (efêmera, não persiste) ─────────────────────
@@ -1068,12 +1090,7 @@ export class SessionManager {
     }
     // se a sessão anterior ainda está drenando, aborta agora para não haver dois
     // processos com o mesmo session_id competindo pelo arquivo de sessão
-    const ending = this.ending.get(session.id)
-    if (ending) {
-      clearTimeout(ending.timer)
-      this.ending.delete(session.id)
-      ending.live.abort.abort()
-    }
+    this.abortEnding(session.id)
     const queue = new AsyncQueue<SDKUserMessage>()
     const abort = new AbortController()
     // cwd = codebase (onde o agente edita/commita) ou a própria pasta do projeto
@@ -1179,6 +1196,7 @@ export class SessionManager {
     } finally {
       const isCurrent = this.live.get(sessionId) === live
       this.rejectAllPending(live, 'Sessão encerrada.')
+      if (this.sessions.has(sessionId)) this.settleAssistant(sessionId, live)
       // limpa registro em qualquer um dos dois mapas onde este live estiver
       const ending = this.ending.get(sessionId)
       if (ending && ending.live === live) {
@@ -1332,10 +1350,12 @@ export class SessionManager {
               ts: now(),
             })
           }
-          this.updateActivity(sessionId, live, b.tool_use_id, {
-            status: isErr ? 'error' : 'done',
-            detail: preview,
-          })
+          if (live.activity.has(b.tool_use_id)) {
+            this.updateActivity(sessionId, live, b.tool_use_id, {
+              status: isErr ? 'error' : 'done',
+              detail: preview,
+            })
+          }
         }
         break
       }
@@ -1452,7 +1472,7 @@ export class SessionManager {
       }
 
       case 'result': {
-        live.currentAssistantId = null
+        this.settleAssistant(sessionId, live)
         // segurança: tools que não receberam tool_result viram "done"
         for (const e of [...this.transcript(sessionId)]) {
           if (e.kind === 'tool' && e.status === 'running') {
@@ -1733,6 +1753,15 @@ export class SessionManager {
     this.ending.set(sessionId, { live, timer })
   }
 
+  /** aborta a sessão que ainda drena na janela de graça, se houver */
+  private abortEnding(sessionId: string): void {
+    const ending = this.ending.get(sessionId)
+    if (!ending) return
+    clearTimeout(ending.timer)
+    this.ending.delete(sessionId)
+    ending.live.abort.abort()
+  }
+
   /** Ao fim de um turno bem-sucedido, extrai memórias duráveis para o cluster do projeto. */
   private captureMemory(session: SessionMeta): void {
     const t = this.transcript(session.id)
@@ -1755,15 +1784,17 @@ export class SessionManager {
     captureTurn({
       projectId: session.projectId,
       projectName: session.projectName,
-      sessionId: session.id,
       userText: userEntry.text,
       assistantText,
-      onSaved: (count) =>
+      onSaved: (count, firstId) => {
+        const live = this.live.get(session.id)
+        if (live?.memoryLen === firstId) live.memoryLen = firstId + count
         this.noteMemory(
           session.id,
           `${count} fato${count > 1 ? 's' : ''} novo${count > 1 ? 's' : ''} na memória do projeto`,
           'facts',
-        ),
+        )
+      },
     })
   }
 
