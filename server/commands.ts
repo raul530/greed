@@ -12,7 +12,6 @@ export interface SlashCmd {
 
 interface CachedSet {
   cmds: SlashCmd[]
-  at: number
 }
 
 /** Comandos do próprio Greed, que o SDK não conhece. */
@@ -62,7 +61,7 @@ function clean(raw: { name: string; description?: string; argumentHint?: string 
 
 /** Guarda a lista que uma sessão viva já tinha em mãos (custo zero). */
 export function remember(cwd: string, raw: { name: string; description?: string }[]): void {
-  const set = { cmds: clean(raw), at: Date.now() }
+  const set = { cmds: clean(raw) }
   cache.set(cwd, set)
   const all = loadDisk()
   all[cwd] = set

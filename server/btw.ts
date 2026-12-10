@@ -36,10 +36,6 @@ function systemFor(session: SessionMeta, entries: TranscriptEntry[]): string {
   ].join('\n')
 }
 
-export interface BtwRunner {
-  ask(question: string): Promise<string>
-}
-
 /** Uma rodada de /btw: sobe o processo, pergunta, devolve o texto e encerra. */
 export async function askBtw(
   session: SessionMeta,
