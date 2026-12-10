@@ -11,13 +11,15 @@ export function useDismiss(open: boolean, ref: RefObject<HTMLElement | null>, cl
       if (!ref.current?.contains(e.target as Node)) closeRef.current()
     }
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeRef.current()
+      if (e.key !== 'Escape') return
+      e.preventDefault()
+      closeRef.current()
     }
     document.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
+    window.addEventListener('keydown', onKey, { capture: true })
     return () => {
       document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
+      window.removeEventListener('keydown', onKey, { capture: true })
     }
   }, [open, ref])
 }
