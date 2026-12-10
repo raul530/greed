@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useState } from 'react'
 import type { ClaudeThread, Profile, Project } from '../../../shared/types'
 import { api } from '../api'
 
@@ -27,16 +27,22 @@ export function ImportModal({ projects, profiles, defaultProfile, onClose, onBac
   const [profile, setProfile] = useState<string>(defaultProfile ?? '')
   const [threads, setThreads] = useState<ClaudeThread[] | null>(null)
   const [filter, setFilter] = useState('')
+  const [query, setQuery] = useState('')
   const [picked, setPicked] = useState<string | null>(null)
   const [projectId, setProjectId] = useState(projects[0]?.id ?? '')
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
+    const t = setTimeout(() => setQuery(filter.trim()), 250)
+    return () => clearTimeout(t)
+  }, [filter])
+
+  useEffect(() => {
     let gone = false
     setThreads(null)
     api
-      .threads(profile || null)
+      .threads(query)
       .then(({ threads: list }) => !gone && setThreads(list))
       .catch((err: unknown) => {
         if (gone) return
@@ -46,13 +52,9 @@ export function ImportModal({ projects, profiles, defaultProfile, onClose, onBac
     return () => {
       gone = true
     }
-  }, [profile])
+  }, [query])
 
-  const shown = useMemo(() => {
-    const q = filter.trim().toLowerCase()
-    if (!q || !threads) return threads ?? []
-    return threads.filter((t) => `${t.title} ${t.cwd} ${t.preview}`.toLowerCase().includes(q))
-  }, [threads, filter])
+  const nameOf = (dir: string | null) => profiles.find((p) => p.dir === dir)?.name ?? null
 
   const thread = threads?.find((t) => t.id === picked) ?? null
 
@@ -80,49 +82,42 @@ export function ImportModal({ projects, profiles, defaultProfile, onClose, onBac
       <div className="modal import-modal">
         <h2>Importar thread do Claude</h2>
         <p className="modal-hint">
-          Conversas que já existem no Claude Code viram um card aqui. O card retoma a mesma sessão,
-          na mesma pasta, então o histórico continua de onde parou. A lista traz as 200 mais
-          recentes.
+          Conversas que já existem no Claude Code, de qualquer conta desta máquina, viram um card
+          aqui. O card retoma a mesma sessão, na mesma pasta, então o histórico continua de onde
+          parou, na conta que você escolher. Sem busca, a lista traz as 200 mais recentes; a busca
+          olha todas.
         </p>
 
-        <div className="field-row">
-          <label>
-            Buscar
-            <input
-              autoFocus
-              placeholder="título, pasta ou trecho"
-              value={filter}
-              onChange={(e) => setFilter(e.target.value)}
-            />
-          </label>
-          {profiles.length > 1 && (
-            <label>
-              Conta
-              <select value={profile} onChange={(e) => setProfile(e.target.value)}>
-                {profiles.map((p) => (
-                  <option key={p.dir} value={p.dir} title={p.dir}>
-                    {p.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-          )}
-        </div>
+        <label>
+          Buscar
+          <input
+            autoFocus
+            placeholder="título, pasta, trecho ou id da sessão"
+            value={filter}
+            onChange={(e) => setFilter(e.target.value)}
+          />
+        </label>
 
         {threads === null ? (
-          <p className="modal-hint">Lendo as threads…</p>
-        ) : shown.length === 0 ? (
+          <p className="modal-hint">{query ? 'Buscando em todas as threads…' : 'Lendo as threads…'}</p>
+        ) : threads.length === 0 ? (
           <p className="modal-hint">Nenhuma thread encontrada.</p>
         ) : (
           <ul className="thread-list">
-            {shown.map((t) => (
+            {threads.map((t) => (
               <li key={t.id}>
                 <button
                   className={`thread-item${picked === t.id ? ' picked' : ''}`}
-                  onClick={() => setPicked(t.id)}
+                  onClick={() => {
+                    setPicked(t.id)
+                    setProfile(t.owner ?? defaultProfile ?? '')
+                  }}
                 >
                   <span className="thread-head">
                     <b>{t.title}</b>
+                    {profiles.length > 1 && nameOf(t.owner) && (
+                      <em className="thread-owner">@{nameOf(t.owner)}</em>
+                    )}
                     <i>{when(t.updatedAt)}</i>
                   </span>
                   <span className="thread-cwd" title={t.cwd}>
@@ -135,16 +130,30 @@ export function ImportModal({ projects, profiles, defaultProfile, onClose, onBac
           </ul>
         )}
 
-        <label>
-          Projeto (contexto do card)
-          <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
-            {projects.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} — {p.path}
-              </option>
-            ))}
-          </select>
-        </label>
+        <div className="field-row">
+          <label>
+            Projeto (contexto do card)
+            <select value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name} — {p.path}
+                </option>
+              ))}
+            </select>
+          </label>
+          {profiles.length > 1 && (
+            <label>
+              Rodar com a conta
+              <select value={profile} onChange={(e) => setProfile(e.target.value)}>
+                {profiles.map((p) => (
+                  <option key={p.dir} value={p.dir} title={p.dir}>
+                    {p.name}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
 
         {error && <div className="modal-error">{error}</div>}
         <div className="modal-actions">

@@ -94,6 +94,21 @@ export function envForProfile(profileDir: string | null): Record<string, string 
   }
 }
 
+export function accountOf(dir: string): string | null {
+  const files = [path.join(dir, '.claude.json')]
+  if (path.resolve(dir) === path.join(os.homedir(), '.claude')) files.push(path.join(os.homedir(), '.claude.json'))
+  for (const file of files) {
+    try {
+      const id = (JSON.parse(fs.readFileSync(file, 'utf8')) as { oauthAccount?: { accountUuid?: unknown } })
+        .oauthAccount?.accountUuid
+      if (typeof id === 'string') return id
+    } catch {
+      continue
+    }
+  }
+  return null
+}
+
 /** Comando de terminal que refaz o login da assinatura no perfil. */
 export function loginCommand(profileDir: string | null): string {
   const dir = profileDir ?? defaultProfileDir()

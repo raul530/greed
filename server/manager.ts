@@ -31,11 +31,12 @@ import type { Hub } from './hub'
 import { loadProjectMcpServers } from './mcp'
 import { staleSessions } from './archive'
 import { captureTurn, memoryLength, memorySince, memoryTools, renderMemory } from './memory'
-import { envForProfile, loginCommand } from './profiles'
+import { defaultProfileDir, envForProfile, loginCommand } from './profiles'
 import type { ProjectRegistry } from './projects'
 import { findAllFiles, PREVIEW_EXT, PREVIEW_MAX } from './preview'
 import { store } from './store'
 import { tagAsGreed } from './tags'
+import { bringThreadTo } from './threads'
 import { fallbackTitle, generateTitle } from './titles'
 import { now, summarizeToolInput, toolTarget, truncate, uid } from './util'
 
@@ -1103,6 +1104,12 @@ export class SessionManager {
     const appended = [projectContext, projectMemory, docCatalog]
       .filter(Boolean)
       .join('\n\n---\n\n')
+    const runAs = session.profile ?? defaultProfileDir()
+    if (session.sdkSessionId && runAs) {
+      try {
+        bringThreadTo(runAs, session.sdkSessionId)
+      } catch {}
+    }
     const q = query({
       prompt: queue,
       options: {

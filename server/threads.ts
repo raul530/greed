@@ -2,16 +2,16 @@ import fs from 'node:fs'
 import path from 'node:path'
 import readline from 'node:readline'
 import type { ClaudeThread, TranscriptEntry } from '../shared/types'
-import { listProfiles } from './profiles'
+import { accountOf, listProfiles } from './profiles'
 import { summarizeToolInput, truncate, uid } from './util'
 
 const HEAD_BYTES = 96 * 1024
+const TAIL_BYTES = 64 * 1024
 const MAX_ENTRIES = 300
 const TITLE_MAX = 90
 const PREVIEW_MAX = 220
 
-function projectDirs(profileDir: string): string[] {
-  const root = path.join(profileDir, 'projects')
+function projectDirs(root: string): string[] {
   try {
     return fs
       .readdirSync(root, { withFileTypes: true })
@@ -22,14 +22,26 @@ function projectDirs(profileDir: string): string[] {
   }
 }
 
-function readHead(file: string): Record<string, unknown>[] {
+function mtime(file: string | null): number {
+  if (!file) return -1
+  try {
+    return fs.statSync(file).mtimeMs
+  } catch {
+    return -1
+  }
+}
+
+function readLines(file: string, bytes: number, fromEnd = false): Record<string, unknown>[] {
   let fd: number | null = null
   try {
     fd = fs.openSync(file, 'r')
-    const buf = Buffer.alloc(HEAD_BYTES)
-    const read = fs.readSync(fd, buf, 0, HEAD_BYTES, 0)
+    const size = fs.fstatSync(fd).size
+    const start = fromEnd ? Math.max(0, size - bytes) : 0
+    const buf = Buffer.alloc(Math.min(bytes, size))
+    const read = fs.readSync(fd, buf, 0, buf.length, start)
     const lines = buf.subarray(0, read).toString('utf8').split('\n')
-    if (read === HEAD_BYTES) lines.pop()
+    if (fromEnd && start > 0) lines.shift()
+    if (!fromEnd && read < size) lines.pop()
     const out: Record<string, unknown>[] = []
     for (const line of lines) {
       if (!line.trim()) continue
@@ -64,16 +76,27 @@ function isNoise(text: string): boolean {
   return !text || text.startsWith('<system-reminder>') || text.startsWith('<command-name>')
 }
 
-function describe(head: Record<string, unknown>[]): Omit<ClaudeThread, 'id' | 'profile' | 'updatedAt'> {
+interface ThreadInfo {
+  cwd: string
+  title: string
+  preview: string
+  account: string | null
+}
+
+export function describeThread(file: string): ThreadInfo {
+  const lines = [...readLines(file, HEAD_BYTES), ...readLines(file, TAIL_BYTES, true)]
   let cwd = ''
   let title = ''
+  let agent = ''
   let preview = ''
   let firstUser = ''
-  for (const d of head) {
+  let account: string | null = null
+  for (const d of lines) {
     if (!cwd && typeof d.cwd === 'string') cwd = d.cwd
-    if (!title && typeof d.customTitle === 'string') title = d.customTitle
-    if (!title && typeof d.agentName === 'string') title = d.agentName
-    if (!preview && typeof d.lastPrompt === 'string') preview = d.lastPrompt
+    if (typeof d.customTitle === 'string') title = d.customTitle
+    if (!agent && typeof d.agentName === 'string') agent = d.agentName
+    if (typeof d.lastPrompt === 'string') preview = d.lastPrompt
+    if (d.type === 'session-owner' && typeof d.accountUuid === 'string') account = d.accountUuid
     if (!firstUser && d.type === 'user' && !d.isMeta && !d.isSidechain) {
       const text = textOf((d.message as { content?: unknown } | undefined)?.content)
       if (!isNoise(text)) firstUser = text
@@ -81,16 +104,38 @@ function describe(head: Record<string, unknown>[]): Omit<ClaudeThread, 'id' | 'p
   }
   return {
     cwd,
-    title: truncate(title || firstUser || '(sem título)', TITLE_MAX),
+    title: truncate(title || agent || firstUser || '(sem título)', TITLE_MAX),
     preview: truncate(preview || firstUser, PREVIEW_MAX),
+    account,
   }
 }
 
-export function listThreads(profileDir: string | null, limit: number): ClaudeThread[] {
-  const profiles = listProfiles().filter((p) => !profileDir || p.dir === profileDir)
-  const files: { file: string; profile: string; updatedAt: number }[] = []
-  for (const profile of profiles) {
-    for (const dir of projectDirs(profile.dir)) {
+const described = new Map<string, { stamp: string; info: ThreadInfo }>()
+
+function describeCached(file: string, stamp: string): ThreadInfo {
+  const hit = described.get(file)
+  if (hit?.stamp === stamp) return hit.info
+  const info = describeThread(file)
+  described.set(file, { stamp, info })
+  return info
+}
+
+export function listThreads(limit: number, query = ''): ClaudeThread[] {
+  const owners = new Map<string, string>()
+  const roots = new Map<string, string[]>()
+  for (const p of listProfiles()) {
+    const account = accountOf(p.dir)
+    if (account) owners.set(account, p.dir)
+    try {
+      const root = fs.realpathSync(path.join(p.dir, 'projects'))
+      roots.set(root, [...(roots.get(root) ?? []), p.dir])
+    } catch {
+      continue
+    }
+  }
+  const files: { file: string; stamp: string; updatedAt: number; home: string | null }[] = []
+  for (const [root, dirs] of roots) {
+    for (const dir of projectDirs(root)) {
       let names: string[] = []
       try {
         names = fs.readdirSync(dir)
@@ -100,10 +145,12 @@ export function listThreads(profileDir: string | null, limit: number): ClaudeThr
       for (const name of names) {
         if (!name.endsWith('.jsonl')) continue
         try {
+          const st = fs.statSync(path.join(dir, name))
           files.push({
             file: path.join(dir, name),
-            profile: profile.dir,
-            updatedAt: fs.statSync(path.join(dir, name)).mtimeMs,
+            stamp: `${st.mtimeMs}:${st.size}`,
+            updatedAt: st.mtimeMs,
+            home: dirs.length === 1 ? dirs[0] : null,
           })
         } catch {
           continue
@@ -111,36 +158,45 @@ export function listThreads(profileDir: string | null, limit: number): ClaudeThr
       }
     }
   }
+  files.sort((a, b) => b.updatedAt - a.updatedAt)
+  const needle = query.trim().toLowerCase()
   const seen = new Set<string>()
-  const unique = files.filter((f) => {
-    let real = f.file
-    try {
-      real = fs.realpathSync(f.file)
-    } catch {}
-    if (seen.has(real)) return false
-    seen.add(real)
-    return true
-  })
-  unique.sort((a, b) => b.updatedAt - a.updatedAt)
-  return unique.slice(0, limit).map((f) => ({
-    id: path.basename(f.file, '.jsonl'),
-    profile: f.profile,
-    updatedAt: Math.round(f.updatedAt),
-    ...describe(readHead(f.file)),
-  }))
-}
-
-export function describeThread(file: string): { cwd: string; title: string; preview: string } {
-  return describe(readHead(file))
-}
-
-export function findThreadFile(profileDir: string, threadId: string): string | null {
-  if (!/^[\w-]+$/.test(threadId)) return null
-  for (const dir of projectDirs(profileDir)) {
-    const file = path.join(dir, `${threadId}.jsonl`)
-    if (fs.existsSync(file)) return file
+  const out: ClaudeThread[] = []
+  for (const f of files) {
+    if (out.length >= limit) break
+    const id = path.basename(f.file, '.jsonl')
+    if (seen.has(id)) continue
+    seen.add(id)
+    const { account, ...info } = describeCached(f.file, f.stamp)
+    if (needle && !`${id} ${info.title} ${info.cwd} ${info.preview}`.toLowerCase().includes(needle)) continue
+    out.push({ id, owner: (account && owners.get(account)) || f.home, updatedAt: Math.round(f.updatedAt), ...info })
   }
-  return null
+  return out
+}
+
+export function findThreadFile(threadId: string, profileDirs = listProfiles().map((p) => p.dir)): string | null {
+  if (!/^[\w-]+$/.test(threadId)) return null
+  let newest: string | null = null
+  for (const dir of profileDirs) {
+    for (const project of projectDirs(path.join(dir, 'projects'))) {
+      const file = path.join(project, `${threadId}.jsonl`)
+      if (mtime(file) > mtime(newest)) newest = file
+    }
+  }
+  return newest
+}
+
+export function bringThreadTo(profileDir: string, threadId: string): void {
+  const newest = findThreadFile(threadId)
+  if (!newest || mtime(findThreadFile(threadId, [profileDir])) >= mtime(newest)) return
+  const dest = path.join(profileDir, 'projects', path.basename(path.dirname(newest)))
+  const copy = path.join(dest, `${threadId}.jsonl`)
+  const st = fs.statSync(newest)
+  fs.mkdirSync(dest, { recursive: true })
+  fs.copyFileSync(newest, copy)
+  fs.utimesSync(copy, st.atime, st.mtime)
+  const side = path.join(path.dirname(newest), threadId)
+  if (fs.existsSync(side)) fs.cpSync(side, path.join(dest, threadId), { recursive: true })
 }
 
 function entriesFor(raw: Record<string, unknown>, ts: number): TranscriptEntry[] {

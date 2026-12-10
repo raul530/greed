@@ -97,10 +97,8 @@ export const api = {
         attachments,
       }),
     }),
-  threads: (profile: string | null, limit = 200) =>
-    j<{ threads: ClaudeThread[] }>(
-      `/api/threads?limit=${limit}${profile ? `&profile=${encodeURIComponent(profile)}` : ''}`,
-    ),
+  threads: (q: string, limit = 200) =>
+    j<{ threads: ClaudeThread[] }>(`/api/threads?limit=${limit}&q=${encodeURIComponent(q)}`),
   importThread: (threadId: string, profile: string | null, projectId: string) =>
     j<SessionMeta>('/api/sessions/import', {
       method: 'POST',
