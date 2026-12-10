@@ -23,8 +23,6 @@
   --fill-faint: rgba(var(--primary-rgb), 0.05);
   --fill-soft: rgba(var(--primary-rgb), 0.09);
   --fill-mid: rgba(var(--primary-rgb), 0.14);
-  --accent: var(--primary);
-  --attn: var(--glow);
   /* alerta: só para "precisa de você agora" (pedido de permissão).
      Hue distinto do tema, para não competir com working/finished. */
   --alert-rgb: 255, 47, 77;
@@ -227,7 +225,7 @@ body {
 .hud-hints,
 .model-select,
 .filter-count,
-button:not(.send):not(.attach-x),
+button:where(:not(.send):not(.attach-x)),
 kbd {
   text-transform: uppercase;
   letter-spacing: 0.09em;
@@ -555,17 +553,17 @@ kbd {
 /* claros: o quadradinho mostra o papel, a borda mostra a tinta */
 .swatch.paper {
   background: #f1ecd8;
-  border-color: #8d5a1e;
+  border-color: #96601f;
 }
 
 .swatch.sage {
   background: #e9efdf;
-  border-color: #3d6a2d;
+  border-color: #43712f;
 }
 
 .swatch.lilac {
   background: #e7e4f0;
-  border-color: #5842a0;
+  border-color: #5f48ab;
 }
 
 .swatch.solar-dark {
@@ -697,6 +695,10 @@ kbd {
 .theme-opt.live .swatch {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
+}
+
+.theme-opt.live::before {
+  content: none;
 }
 
 /* ── filtro de projetos ─────────────────────────────── */
@@ -1091,14 +1093,6 @@ kbd {
   align-items: center;
   gap: 2px;
   flex: none;
-}
-
-.card-window button.icon {
-  color: var(--muted);
-}
-
-.card-window button.icon:hover {
-  color: var(--glow);
 }
 
 .card-window button.icon.close:hover {
@@ -1566,12 +1560,6 @@ kbd {
   background: var(--sunk);
 }
 
-.ask-option b,
-.ask-option i {
-  text-transform: none;
-  letter-spacing: 0;
-}
-
 .ask-option b {
   font-size: 12px;
   color: var(--text);
@@ -1605,6 +1593,15 @@ kbd {
   background: var(--sunk);
   border: 1px solid var(--edge);
   border-radius: var(--r);
+}
+
+.ask-other::placeholder {
+  color: var(--muted);
+}
+
+.ask-other:focus {
+  outline: none;
+  border-color: var(--primary);
 }
 
 .ask-line {
@@ -1777,14 +1774,8 @@ kbd {
   border: 1px solid var(--edge);
   border-top-color: var(--glow);
   border-radius: 50%;
-  animation: act-spin 0.8s linear infinite;
+  animation: spin 0.8s linear infinite;
   vertical-align: middle;
-}
-
-@keyframes act-spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 /* rail vivo (sempre visível durante trabalho), fora do scroll */
@@ -2238,7 +2229,6 @@ kbd {
 
 /* .md e texto puro: lidos aqui dentro, no tema do HUD */
 .prev-stage.doc {
-  background-image: none;
   background: var(--card);
   display: block;
   padding: 22px 26px;
@@ -2569,13 +2559,13 @@ kbd {
   flex: 1;
 }
 
-.attach-btn {
+button.attach-btn {
   border-color: var(--edge);
   background: var(--sunk);
   color: var(--muted);
 }
 
-.attach-btn:hover {
+button.attach-btn:hover {
   background: var(--fill-soft);
   border-color: var(--primary);
   color: var(--glow);
@@ -3362,12 +3352,6 @@ kbd {
 }
 
 /* itens do seletor de pasta: ícone + nome */
-.picker-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
 .picker-item svg {
   color: var(--primary);
   flex: none;
@@ -4135,7 +4119,7 @@ kbd {
   min-height: 1px;
   background: var(--muted);
   opacity: 0.5;
-  border-radius: 2px 2px 0 0;
+  border-radius: var(--r) var(--r) 0 0;
 }
 .month-day:hover i {
   opacity: 0.9;
@@ -5069,7 +5053,7 @@ kbd {
   border: 1px solid var(--edge);
   border-top-color: var(--glow);
   border-radius: 50%;
-  animation: act-spin 0.8s linear infinite;
+  animation: spin 0.8s linear infinite;
 }
 
 /* ── feed ───────────────────────────────────────────── */
