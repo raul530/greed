@@ -15,6 +15,7 @@
   --edge: #7a3d10;
   --text: #ffb277;
   --muted: #8a5c38;
+  --faint: var(--edge);
 
   /* derivados: seguem o tema via --primary-rgb (resolvido no uso) */
   --line: rgba(var(--primary-rgb), 0.24);
@@ -114,6 +115,7 @@
   --edge: #cbc2a0;
   --text: #3a382c;
   --muted: #7a7460;
+  --faint: var(--muted);
   --alert-rgb: 176, 42, 34;
   --alert: #b02a22;
 }
@@ -136,6 +138,7 @@
   --edge: #b9c7a8;
   --text: #2b3626;
   --muted: #667559;
+  --faint: var(--muted);
   --alert-rgb: 176, 42, 34;
   --alert: #b02a22;
 }
@@ -158,6 +161,7 @@
   --edge: #bcb5d2;
   --text: #2b2640;
   --muted: #6a6285;
+  --faint: var(--muted);
   --alert-rgb: 176, 42, 34;
   --alert: #b02a22;
 }
@@ -180,6 +184,7 @@
   --edge: #c4bda6;
   --text: #586e75;
   --muted: #839496;
+  --faint: var(--muted);
   --alert-rgb: 220, 50, 47;
   --alert: #dc322f;
 }
@@ -836,12 +841,9 @@ kbd {
 .card.working::after {
   content: '';
   position: absolute;
-  left: 0;
-  right: 0;
-  top: 0;
-  height: 1px;
+  inset: 0;
   z-index: 2;
-  background: linear-gradient(90deg, transparent, var(--glow), transparent);
+  background: linear-gradient(90deg, transparent, var(--glow), transparent) top / 100% 1px no-repeat;
   opacity: 0.5;
   animation: scan 2.6s linear infinite;
   pointer-events: none;
@@ -859,7 +861,7 @@ kbd {
     opacity: 0.55;
   }
   100% {
-    transform: translateY(calc(min(46vh, 520px) - 2px));
+    transform: translateY(calc(100% - 2px));
     opacity: 0;
   }
 }
@@ -939,6 +941,15 @@ kbd {
       0 0 0 1px var(--alert) inset,
       0 0 0 7px rgba(var(--alert-rgb), 0.26);
   }
+}
+
+:root[data-scheme='light']
+  :is(.hud-nav .navtab.active, .tcell-btn.hot b, .peak-value, .month-tile b, .fl-vital.hot b) {
+  text-shadow: none;
+}
+
+:root[data-scheme='light'] .fl-scope-line {
+  filter: none;
 }
 
 /* selo no topo do card: diz o que está travado, não só que algo está */
@@ -2048,7 +2059,7 @@ kbd {
   border: none;
   border-radius: var(--r);
   background: transparent;
-  color: var(--edge);
+  color: var(--faint);
   font: 11px var(--mono);
   cursor: pointer;
 }
@@ -2299,7 +2310,7 @@ kbd {
 
 .slash-arg {
   flex: none;
-  color: var(--edge);
+  color: var(--faint);
   font-size: 10px;
 }
 
@@ -2953,7 +2964,7 @@ kbd {
 }
 
 .hud-right {
-  color: var(--edge);
+  color: var(--faint);
 }
 
 /* ── modais ─────────────────────────────────────────── */
@@ -4360,7 +4371,7 @@ kbd {
 
 @media (max-width: 920px) {
   .grid > .card {
-    width: 100%;
+    width: 100% !important;
   }
 
   .usage {
@@ -4651,7 +4662,7 @@ kbd {
 .fl-lane-glyph {
   flex: none;
   font-style: normal;
-  color: var(--edge);
+  color: var(--faint);
 }
 
 .fl-lane[data-kind='subagent'] .fl-lane-glyph,
@@ -4949,7 +4960,7 @@ kbd {
 .fl-unit-model {
   margin-left: auto;
   font-size: 8.5px;
-  color: var(--edge);
+  color: var(--faint);
   letter-spacing: 0.06em;
 }
 
@@ -5023,7 +5034,7 @@ kbd {
 
 .fl-node-meta em {
   font-style: normal;
-  color: var(--edge);
+  color: var(--faint);
 }
 
 .fl-node-kids {
@@ -5089,7 +5100,7 @@ kbd {
 
 .fl-feed-time {
   flex: none;
-  color: var(--edge);
+  color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
 
@@ -5129,7 +5140,7 @@ kbd {
 .fl-feed-dur {
   flex: none;
   font-size: 8.5px;
-  color: var(--edge);
+  color: var(--faint);
   font-variant-numeric: tabular-nums;
 }
 
@@ -5217,7 +5228,7 @@ kbd {
   font-size: 8.5px;
   text-transform: uppercase;
   letter-spacing: 0.06em;
-  color: var(--edge);
+  color: var(--faint);
 }
 
 .fl-file-path {
@@ -5241,7 +5252,7 @@ kbd {
 
 .fl-file-hits {
   flex: none;
-  color: var(--edge);
+  color: var(--faint);
   font-size: 8.5px;
 }
 
