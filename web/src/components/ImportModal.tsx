@@ -99,34 +99,37 @@ export function ImportModal({ projects, profiles, defaultProfile, onClose, onBac
         </label>
 
         {threads === null ? (
-          <p className="modal-hint">{query ? 'Buscando em todas as threads…' : 'Lendo as threads…'}</p>
+          <p className="modal-hint">
+            {query ? 'Buscando em todas as threads…' : 'Lendo as threads…'}
+          </p>
         ) : threads.length === 0 ? (
           <p className="modal-hint">Nenhuma thread encontrada.</p>
         ) : (
           <ul className="thread-list">
-            {threads.map((t) => (
-              <li key={t.id}>
-                <button
-                  className={`thread-item${picked === t.id ? ' picked' : ''}`}
-                  onClick={() => {
-                    setPicked(t.id)
-                    setProfile(t.owner ?? defaultProfile ?? '')
-                  }}
-                >
-                  <span className="thread-head">
-                    <b>{t.title}</b>
-                    {profiles.length > 1 && nameOf(t.owner) && (
-                      <em className="thread-owner">@{nameOf(t.owner)}</em>
-                    )}
-                    <i>{when(t.updatedAt)}</i>
-                  </span>
-                  <span className="thread-cwd" title={t.cwd}>
-                    {short(t.cwd)}
-                  </span>
-                  {t.preview && <span className="thread-preview">{t.preview}</span>}
-                </button>
-              </li>
-            ))}
+            {threads.map((t) => {
+              const owner = profiles.length > 1 ? nameOf(t.owner) : null
+              return (
+                <li key={t.id}>
+                  <button
+                    className={`thread-item${picked === t.id ? ' picked' : ''}`}
+                    onClick={() => {
+                      setPicked(t.id)
+                      setProfile(t.owner ?? defaultProfile ?? '')
+                    }}
+                  >
+                    <span className="thread-head">
+                      <b>{t.title}</b>
+                      {owner && <em className="thread-owner">@{owner}</em>}
+                      <i>{when(t.updatedAt)}</i>
+                    </span>
+                    <span className="thread-cwd" title={t.cwd}>
+                      {short(t.cwd)}
+                    </span>
+                    {t.preview && <span className="thread-preview">{t.preview}</span>}
+                  </button>
+                </li>
+              )
+            })}
           </ul>
         )}
 

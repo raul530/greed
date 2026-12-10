@@ -56,6 +56,10 @@ export function defaultProfileDir(): string | null {
 
 const KEYCHAIN = 'Claude Code-credentials'
 
+function isDefaultDir(dir: string): boolean {
+  return path.resolve(dir) === path.join(os.homedir(), '.claude')
+}
+
 function keychainExpiry(service: string): number {
   try {
     const raw = execFileSync('security', ['find-generic-password', '-s', service, '-w'], {
@@ -86,7 +90,7 @@ function loginIsScoped(dir: string): boolean {
  */
 export function envForProfile(profileDir: string | null): Record<string, string | undefined> {
   const dir = profileDir ?? defaultProfileDir()
-  const isDefault = !dir || path.resolve(dir) === path.join(os.homedir(), '.claude')
+  const isDefault = !dir || isDefaultDir(dir)
   return {
     ...process.env,
     ANTHROPIC_API_KEY: undefined,
@@ -96,11 +100,13 @@ export function envForProfile(profileDir: string | null): Record<string, string 
 
 export function accountOf(dir: string): string | null {
   const files = [path.join(dir, '.claude.json')]
-  if (path.resolve(dir) === path.join(os.homedir(), '.claude')) files.push(path.join(os.homedir(), '.claude.json'))
+  if (isDefaultDir(dir)) files.push(path.join(os.homedir(), '.claude.json'))
   for (const file of files) {
     try {
-      const id = (JSON.parse(fs.readFileSync(file, 'utf8')) as { oauthAccount?: { accountUuid?: unknown } })
-        .oauthAccount?.accountUuid
+      const config = JSON.parse(fs.readFileSync(file, 'utf8')) as {
+        oauthAccount?: { accountUuid?: unknown }
+      }
+      const id = config.oauthAccount?.accountUuid
       if (typeof id === 'string') return id
     } catch {
       continue
@@ -112,8 +118,7 @@ export function accountOf(dir: string): string | null {
 /** Comando de terminal que refaz o login da assinatura no perfil. */
 export function loginCommand(profileDir: string | null): string {
   const dir = profileDir ?? defaultProfileDir()
-  const isDefault = !dir || path.resolve(dir) === path.join(os.homedir(), '.claude')
-  if (isDefault) return 'claude auth login'
+  if (!dir || isDefaultDir(dir)) return 'claude auth login'
   const home = os.homedir()
   const shown = dir.startsWith(home + path.sep) ? `~${dir.slice(home.length)}` : dir
   return `CLAUDE_CONFIG_DIR=${shown} claude auth login`

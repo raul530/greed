@@ -1,5 +1,7 @@
 import { randomUUID } from 'node:crypto'
 
+const PARSE_MAX = 256 * 1024
+
 export const uid = () => randomUUID()
 export const now = () => Date.now()
 
@@ -36,44 +38,49 @@ export function summarizeToolInput(toolName: string, input: unknown): string {
   }
 }
 
-function count(list: unknown[]): string {
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return !!value && typeof value === 'object' && !Array.isArray(value)
+}
+
+function itemCount(list: unknown[]): string {
   return `${list.length} ${list.length === 1 ? 'item' : 'itens'}`
+}
+
+function brief(value: unknown): string {
+  if (Array.isArray(value)) {
+    return value.every((x) => typeof x !== 'object') ? value.join(', ') : itemCount(value)
+  }
+  return isRecord(value) ? '{…}' : String(value)
 }
 
 function readable(value: unknown): string {
   if (typeof value === 'string') return value
-  if (Array.isArray(value)) return count(value)
-  if (!value || typeof value !== 'object') return String(value)
-  let obj = value as Record<string, unknown>
-  for (;;) {
-    const keys = Object.keys(obj)
-    const only = keys.length === 1 ? obj[keys[0]] : null
-    if (!only || typeof only !== 'object' || Array.isArray(only)) break
-    obj = only as Record<string, unknown>
+  if (!isRecord(value)) return brief(value)
+  let obj = value
+  let keys = Object.keys(obj)
+  while (keys.length === 1 && isRecord(obj[keys[0]])) {
+    obj = obj[keys[0]] as Record<string, unknown>
+    keys = Object.keys(obj)
   }
-  return Object.entries(obj)
-    .filter(([, v]) => v !== null && v !== undefined && v !== '')
-    .map(([k, v]) => {
-      if (Array.isArray(v)) return `${k}: ${v.every((x) => typeof x !== 'object') ? v.join(', ') : count(v)}`
-      return `${k}: ${typeof v === 'object' ? '{…}' : String(v)}`
-    })
+  return keys
+    .filter((k) => obj[k] != null && obj[k] !== '')
+    .map((k) => `${k}: ${brief(obj[k])}`)
     .join(' · ')
+}
+
+function blockText(block: { type?: string; text?: unknown; tool_name?: unknown }): string {
+  if (block.type === 'text' && typeof block.text === 'string') return block.text
+  if (block.type === 'tool_reference' && typeof block.tool_name === 'string') return block.tool_name
+  if (block.type === 'image') return '[imagem]'
+  return readable(block)
 }
 
 export function summarizeToolResult(content: unknown): string {
   const text = Array.isArray(content)
-    ? content
-        .map((b) => {
-          const block = b as { type?: string; text?: unknown; tool_name?: unknown }
-          if (block.type === 'text' && typeof block.text === 'string') return block.text
-          if (block.type === 'tool_reference' && typeof block.tool_name === 'string') return block.tool_name
-          if (block.type === 'image') return '[imagem]'
-          return readable(b)
-        })
-        .join(' · ')
+    ? content.map((b) => blockText(isRecord(b) ? b : {})).join(' · ')
     : readable(content)
   const trimmed = text.trim()
-  if (/^[[{]/.test(trimmed)) {
+  if (trimmed.length <= PARSE_MAX && /^[[{]/.test(trimmed)) {
     try {
       return truncate(readable(JSON.parse(trimmed)), 200)
     } catch {}

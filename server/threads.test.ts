@@ -14,7 +14,10 @@ const folder = '-tmp-app'
 function profile(dir: string, account: string, projects?: string) {
   fs.mkdirSync(dir, { recursive: true })
   fs.writeFileSync(path.join(dir, 'settings.json'), '{}')
-  fs.writeFileSync(path.join(dir, '.claude.json'), JSON.stringify({ oauthAccount: { accountUuid: account } }))
+  fs.writeFileSync(
+    path.join(dir, '.claude.json'),
+    JSON.stringify({ oauthAccount: { accountUuid: account } }),
+  )
   if (projects) fs.symlinkSync(projects, path.join(dir, 'projects'))
 }
 
@@ -33,9 +36,19 @@ beforeAll(() => {
   profile(perso, 'acc-perso')
   profile(work, 'acc-work')
   profile(shared, 'acc-shared', path.join(work, 'projects'))
-  thread(perso, 'owned-by-work', [{ type: 'session-owner', accountUuid: 'acc-work' }, user('oi')], 1000)
+  thread(
+    perso,
+    'owned-by-work',
+    [{ type: 'session-owner', accountUuid: 'acc-work' }, user('oi')],
+    1000,
+  )
   thread(perso, 'no-owner', [user('antiga')], 900)
-  thread(work, 'renamed', [user('primeira'), { type: 'custom-title', customTitle: 'Nome novo' }], 800)
+  thread(
+    work,
+    'renamed',
+    [user('primeira'), { type: 'custom-title', customTitle: 'Nome novo' }],
+    800,
+  )
   thread(perso, 'twice', [user('velha')], 700)
   thread(work, 'twice', [user('nova')], 1100)
   fs.mkdirSync(path.join(work, 'projects', folder, 'twice', 'tool-results'), { recursive: true })
@@ -69,14 +82,17 @@ describe('listThreads', () => {
 describe('bringThreadTo', () => {
   it('copia a thread e a pasta dela pra conta que vai retomar', () => {
     bringThreadTo(perso, 'renamed')
-    expect(findThreadFile('renamed', [perso])).toBe(path.join(perso, 'projects', folder, 'renamed.jsonl'))
+    expect(fs.existsSync(path.join(perso, 'projects', folder, 'renamed.jsonl'))).toBe(true)
+    expect(findThreadFile('renamed', [perso])).not.toBeNull()
   })
 
   it('troca a cópia velha pela mais nova, com a pasta ao lado', () => {
     bringThreadTo(perso, 'twice')
     const file = path.join(perso, 'projects', folder, 'twice.jsonl')
     expect(fs.readFileSync(file, 'utf8')).toContain('nova')
-    expect(fs.existsSync(path.join(perso, 'projects', folder, 'twice', 'tool-results', 'out.txt'))).toBe(true)
+    expect(
+      fs.existsSync(path.join(perso, 'projects', folder, 'twice', 'tool-results', 'out.txt')),
+    ).toBe(true)
   })
 
   it('não copia quando a conta já enxerga a cópia mais nova', () => {

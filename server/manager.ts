@@ -1108,7 +1108,15 @@ export class SessionManager {
     if (session.sdkSessionId && runAs) {
       try {
         bringThreadTo(runAs, session.sdkSessionId)
-      } catch {}
+      } catch (err) {
+        const reason = err instanceof Error ? err.message : String(err)
+        this.addEntry(session.id, {
+          kind: 'error',
+          id: uid(),
+          text: `Não consegui copiar esta conversa para a conta escolhida: ${reason}`,
+          ts: now(),
+        })
+      }
     }
     const q = query({
       prompt: queue,

@@ -120,21 +120,28 @@ function describeCached(file: string, stamp: string): ThreadInfo {
   return info
 }
 
-export function listThreads(limit: number, query = ''): ClaudeThread[] {
-  const owners = new Map<string, string>()
+function projectRoots(profileDirs: string[]): Map<string, string[]> {
   const roots = new Map<string, string[]>()
-  for (const p of listProfiles()) {
-    const account = accountOf(p.dir)
-    if (account) owners.set(account, p.dir)
+  for (const dir of profileDirs) {
     try {
-      const root = fs.realpathSync(path.join(p.dir, 'projects'))
-      roots.set(root, [...(roots.get(root) ?? []), p.dir])
+      const root = fs.realpathSync(path.join(dir, 'projects'))
+      roots.set(root, [...(roots.get(root) ?? []), dir])
     } catch {
       continue
     }
   }
+  return roots
+}
+
+export function listThreads(limit: number, query = ''): ClaudeThread[] {
+  const profiles = listProfiles()
+  const owners = new Map<string, string>()
+  for (const p of profiles) {
+    const account = accountOf(p.dir)
+    if (account) owners.set(account, p.dir)
+  }
   const files: { file: string; stamp: string; updatedAt: number; home: string | null }[] = []
-  for (const [root, dirs] of roots) {
+  for (const [root, dirs] of projectRoots(profiles.map((p) => p.dir))) {
     for (const dir of projectDirs(root)) {
       let names: string[] = []
       try {
@@ -168,19 +175,29 @@ export function listThreads(limit: number, query = ''): ClaudeThread[] {
     if (seen.has(id)) continue
     seen.add(id)
     const { account, ...info } = describeCached(f.file, f.stamp)
-    if (needle && !`${id} ${info.title} ${info.cwd} ${info.preview}`.toLowerCase().includes(needle)) continue
-    out.push({ id, owner: (account && owners.get(account)) || f.home, updatedAt: Math.round(f.updatedAt), ...info })
+    const haystack = `${id} ${info.title} ${info.cwd} ${info.preview}`.toLowerCase()
+    if (needle && !haystack.includes(needle)) continue
+    const owner = (account && owners.get(account)) || f.home
+    out.push({ id, owner, updatedAt: Math.round(f.updatedAt), ...info })
   }
   return out
 }
 
-export function findThreadFile(threadId: string, profileDirs = listProfiles().map((p) => p.dir)): string | null {
+export function findThreadFile(
+  threadId: string,
+  profileDirs = listProfiles().map((p) => p.dir),
+): string | null {
   if (!/^[\w-]+$/.test(threadId)) return null
   let newest: string | null = null
-  for (const dir of profileDirs) {
-    for (const project of projectDirs(path.join(dir, 'projects'))) {
+  let newestAt = -1
+  for (const root of projectRoots(profileDirs).keys()) {
+    for (const project of projectDirs(root)) {
       const file = path.join(project, `${threadId}.jsonl`)
-      if (mtime(file) > mtime(newest)) newest = file
+      const at = mtime(file)
+      if (at > newestAt) {
+        newest = file
+        newestAt = at
+      }
     }
   }
   return newest
