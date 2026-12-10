@@ -91,7 +91,10 @@ export function BtwConsole({ title, exchanges, onAsk, onClose }: Props) {
                   ev.preventDefault()
                   send()
                 }
-                if (ev.key === 'Escape') onClose()
+                if (ev.key === 'Escape') {
+                  ev.preventDefault()
+                  onClose()
+                }
               }}
             />
             <button className="send" data-tip="Perguntar (Enter)" onClick={send} disabled={!draft.trim()}>
