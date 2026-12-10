@@ -114,6 +114,14 @@ describe('importSession', () => {
     expect(m.importSession(opts).open).toBe(true)
     expect(x.sessions.size).toBe(1)
   })
+
+  it('importar de novo em outra conta troca a conta do chat que já existe', () => {
+    const { m } = boot()
+    const first = m.importSession(opts)
+    const again = m.importSession({ ...opts, profile: '/tmp/.claude-trabalho' })
+    expect(again.id).toBe(first.id)
+    expect(again.profile).toBe('/tmp/.claude-trabalho')
+  })
 })
 
 describe('renameProject', () => {

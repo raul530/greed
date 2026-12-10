@@ -31,7 +31,7 @@ import type { Hub } from './hub'
 import { loadProjectMcpServers } from './mcp'
 import { staleSessions } from './archive'
 import { captureTurn, memoryLength, memorySince, memoryTools, renderMemory } from './memory'
-import { envForProfile, loginCommand } from './profiles'
+import { defaultProfileDir, envForProfile, loginCommand } from './profiles'
 import type { ProjectRegistry } from './projects'
 import { findAllFiles, PREVIEW_EXT, PREVIEW_MAX } from './preview'
 import { store } from './store'
@@ -476,6 +476,10 @@ export class SessionManager {
     const existing = [...this.sessions.values()].find((s) => s.sdkSessionId === opts.threadId)
     if (existing) {
       if (!existing.open) this.reopenCard(existing.id)
+      const account = (dir: string | null) => dir ?? defaultProfileDir()
+      if (account(existing.profile) !== account(opts.profile)) {
+        this.setProfile(existing.id, opts.profile)
+      }
       return existing
     }
     const project = this.projects.get(opts.projectId)
