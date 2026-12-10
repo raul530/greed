@@ -4,7 +4,7 @@ import { createSdkMcpServer, tool } from '@anthropic-ai/claude-agent-sdk'
 import { z } from 'zod'
 import type { MemoryBundle, MemoryImportResult } from '../shared/types'
 import { ask } from './ask'
-import { exportBundle, importBundle, parseBundle } from './membundle'
+import { exportBundle, importBundle, norm, parseBundle } from './membundle'
 import * as opt from './optmem'
 import { truncate } from './util'
 
@@ -40,8 +40,8 @@ const NAP_BUDGET = 200
 
 // ---------------------------------------------------------------- fila
 
-// Serializa as escritas por projeto: dois turnos simultâneos do mesmo projeto
-// não podem receber o mesmo id no log.
+// Serializa o trabalho de memória por projeto: capturas e compressões rodam uma
+// de cada vez, então duas passadas nunca resumem o mesmo bloco ao mesmo tempo.
 const chains = new Map<string, Promise<void>>()
 function enqueue(projectId: string, task: () => Promise<void>): Promise<void> {
   const prev = chains.get(projectId) ?? Promise.resolve()
@@ -59,6 +59,10 @@ interface LegacyItem {
 }
 
 const isoDate = (ts: number): string => new Date(ts).toISOString().slice(0, 10)
+
+/** O tópico vira prefixo da memória, menos o genérico "geral". */
+const withTopic = (topic: string, text: string): string =>
+  topic && topic.toLowerCase() !== 'geral' ? `${topic}: ${text}` : text
 
 /**
  * Importa a memória antiga (`<projectId>.json`) para o log, uma vez, em ordem
@@ -85,7 +89,7 @@ function migrate(projectId: string): void {
       const topic = (i.topic ?? '').trim()
       // o tópico vira prefixo: mantém o agrupamento que já tínhamos e continua
       // achável por regex no `recall`
-      const text = topic && topic.toLowerCase() !== 'geral' ? `${topic}: ${i.text}` : i.text
+      const text = withTopic(topic, i.text)
       return { date: isoDate(i.ts ?? Date.now()), text: opt.clampBytes(text, cfg.ENTRY_CHARS) }
     })
   if (rows.length > 0) opt.logAppend(dir, rows)
@@ -159,7 +163,7 @@ export function memorySince(
   const entries = opt.logSlice(dir, Math.max(from, length - max), length)
   if (entries.length === 0) return { text: null, length }
   const skipped = length - from - entries.length
-  let out = `# Memória do projeto: ${length - from} fato(s) novo(s) desde o início desta sessão\n`
+  let out = `# Memória do projeto: ${length - from} fato(s) novo(s) desde a sua última mensagem\n`
   out +=
     'Outro chat do mesmo projeto registrou isto enquanto você estava aberto. Vale como contexto de ' +
     'fundo; se divergir do estado atual dos arquivos, o estado atual prevalece.\n'
@@ -169,27 +173,9 @@ export function memorySince(
   return { text: out, length }
 }
 
-/** Números da memória de um projeto, para diagnóstico. */
-export function memoryStats(projectId: string): {
-  total: number
-  lines: number
-  pending: number
-  chars: number
-} {
-  const dir = ensure(projectId)
-  const total = opt.logLen(dir)
-  const lines = opt.coverLines(dir, readBudget(dir))
-  return {
-    total,
-    lines: lines.length,
-    pending: opt.pendingCount(dir, total),
-    chars: lines.reduce((n, l) => n + l.text.length + 12, 0),
-  }
-}
-
 // ---------------------------------------------------------------- busca
 
-/** Busca literal em toda a memória do projeto, palavra por palavra. */
+/** Busca por regex, sem diferenciar maiúsculas, em toda a memória do projeto. */
 export function recallMemory(projectId: string, pattern: string): string {
   const dir = ensure(projectId)
   const { hits, lines } = opt.recall(dir, pattern)
@@ -313,11 +299,10 @@ async function nap(projectId: string): Promise<void> {
 export function captureTurn(input: {
   projectId: string
   projectName: string
-  sessionId: string
   userText: string
   assistantText: string
   /** chamado quando fatos novos entraram na memória do projeto */
-  onSaved?: (count: number) => void
+  onSaved?: (count: number, firstId: number) => void
 }): void {
   const dir = ensure(input.projectId)
   void enqueue(input.projectId, async () => {
@@ -333,25 +318,21 @@ export function captureTurn(input: {
       const date = isoDate(Date.now())
       for (const f of found) {
         const topic = f.topic.trim()
-        const text = opt.clampBytes(
-          topic && topic.toLowerCase() !== 'geral' ? `${topic}: ${f.text}` : f.text,
-          cfg.ENTRY_CHARS,
-        )
+        const text = opt.clampBytes(withTopic(topic, f.text), cfg.ENTRY_CHARS)
         const key = norm(text)
         if (!key || recent.has(key)) continue
         recent.add(key)
         rows.push({ date, text })
       }
       if (rows.length > 0) {
-        opt.logAppend(dir, rows)
-        input.onSaved?.(rows.length)
+        const firstId = opt.logAppend(dir, rows)
+        input.onSaved?.(rows.length, firstId)
       }
     }
     await nap(input.projectId)
   })
 }
 
-const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
 // ---------------------------------------------------------------- exportar / importar
 

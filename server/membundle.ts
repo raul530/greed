@@ -28,7 +28,8 @@ function cleanText(raw: unknown): string {
   return opt.clampBytes(raw.replace(/[\u0000-\u001f\u007f]/g, ' '), opt.ENTRY_TOP)
 }
 
-const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim()
+/** Forma de comparar duas memórias: caixa e espaços não contam. */
+export const norm = (s: string): string => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
 /** Empacota a memória da pasta: todas as entradas e todo resumo já construído. */
 export function exportBundle(dir: string, projectName: string): MemoryBundle {

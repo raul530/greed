@@ -1755,15 +1755,17 @@ export class SessionManager {
     captureTurn({
       projectId: session.projectId,
       projectName: session.projectName,
-      sessionId: session.id,
       userText: userEntry.text,
       assistantText,
-      onSaved: (count) =>
+      onSaved: (count, firstId) => {
+        const live = this.live.get(session.id)
+        if (live?.memoryLen === firstId) live.memoryLen = firstId + count
         this.noteMemory(
           session.id,
           `${count} fato${count > 1 ? 's' : ''} novo${count > 1 ? 's' : ''} na memória do projeto`,
           'facts',
-        ),
+        )
+      },
     })
   }
 
