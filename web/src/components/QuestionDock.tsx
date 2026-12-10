@@ -1,3 +1,4 @@
+import { MessageCircleQuestion } from 'lucide-react'
 import { useState } from 'react'
 import type { AskQuestion, PermissionRequest } from '../../../shared/types'
 
@@ -47,7 +48,10 @@ export function QuestionDock({ request, queued, onAnswer }: Props) {
     <div className="perm-dock">
       <div className="ask-panel">
         <div className="ask-head">
-          <span className="ask-mark">❓</span> Pergunta do agente
+          <span className="ask-mark">
+            <MessageCircleQuestion size={13} />
+          </span>
+          Pergunta do agente
           {queued > 0 && <span className="perm-queue">+{queued} na fila</span>}
         </div>
         <div className="ask-body">

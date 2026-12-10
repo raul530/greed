@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { BtwExchange } from '../../../shared/types'
 import { Markdown } from './Markdown'
 
@@ -37,6 +37,7 @@ export function BtwConsole({ title, exchanges, onAsk, onClose }: Props) {
   }
 
   const waiting = exchanges.some((e) => e.status === 'asking')
+  const ordered = useMemo(() => [...exchanges].sort((a, b) => a.ts - b.ts), [exchanges])
 
   return (
     <aside className={`btw ${min ? 'min' : ''}`}>
@@ -65,7 +66,7 @@ export function BtwConsole({ title, exchanges, onAsk, onClose }: Props) {
                 Pergunta rápida sem atrapalhar o turno. Ele só lê o repositório — não edita nada.
               </div>
             )}
-            {exchanges.map((e) => (
+            {ordered.map((e) => (
               <div className="btw-pair" key={e.id}>
                 <div className="btw-q">{e.question}</div>
                 <div className={`btw-a ${e.status}`}>

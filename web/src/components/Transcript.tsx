@@ -76,7 +76,8 @@ const Entry = memo(function Entry({ entry }: { entry: TranscriptEntry }) {
       if (!entry.answers) {
         return (
           <div className="perm-line pending" title={entry.questions[0]?.question}>
-            ⏳ aguardando sua resposta
+            <Clock size={11} />
+            aguardando sua resposta
           </div>
         )
       }
@@ -126,9 +127,9 @@ const PAGE = 200
 export const Transcript = memo(function Transcript({ entries, pending, working }: Props) {
   const ref = useRef<HTMLDivElement | null>(null)
   const stick = useRef(true)
-  // o começo da janela fica parado: entrada nova entra embaixo e nada some de
-  // cima enquanto você lê. null = ainda sem transcript (card reaberto antes de
-  // ele chegar), aí o corte é feito quando chegar
+  // o começo da janela fica parado enquanto você lê: entrada nova entra embaixo e
+  // nada some de cima; colado no fim, ele acompanha o fim. null = ainda sem
+  // transcript (card reaberto antes de ele chegar), aí o corte é feito quando chegar
   const [from, setFrom] = useState<number | null>(() => startOf(entries))
   if (from === null && entries.length > 0) setFrom(startOf(entries))
   const start = Math.min(from ?? 0, startOf(entries) ?? 0)
@@ -138,10 +139,13 @@ export const Transcript = memo(function Transcript({ entries, pending, working }
     if (el) stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80
   }
 
-  // cola no fim enquanto o usuário não rolou para cima
+  // cola no fim e leva a janela junto, enquanto o usuário não rolou para cima
   useEffect(() => {
     const el = ref.current
-    if (el && stick.current) el.scrollTop = el.scrollHeight
+    if (!el || !stick.current) return
+    el.scrollTop = el.scrollHeight
+    const tail = startOf(entries) ?? 0
+    if (tail - start > PAGE) setFrom(tail)
   })
 
   return (

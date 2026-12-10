@@ -17,12 +17,14 @@ export function TooltipLayer() {
 
   useEffect(() => {
     let timer: number | undefined
+    let anchor: HTMLElement | null = null
 
     const show = (el: HTMLElement) => {
       const text = el.dataset.tip
       if (!text) return
       const r = el.getBoundingClientRect()
       const below = r.top < 60 // perto do topo da tela, o balão cai pra baixo
+      anchor = el
       setTip({
         text,
         x: Math.round(r.left + r.width / 2),
@@ -43,18 +45,23 @@ export function TooltipLayer() {
 
     const hide = () => {
       window.clearTimeout(timer)
+      anchor = null
       setTip(null)
+    }
+
+    const onScroll = (e: Event) => {
+      if (e.target === document || (e.target instanceof Node && e.target.contains(anchor))) hide()
     }
 
     document.addEventListener('mouseover', onOver)
     document.addEventListener('mousedown', hide)
-    window.addEventListener('scroll', hide, true)
+    window.addEventListener('scroll', onScroll, true)
     window.addEventListener('blur', hide)
     return () => {
       window.clearTimeout(timer)
       document.removeEventListener('mouseover', onOver)
       document.removeEventListener('mousedown', hide)
-      window.removeEventListener('scroll', hide, true)
+      window.removeEventListener('scroll', onScroll, true)
       window.removeEventListener('blur', hide)
     }
   }, [])
