@@ -214,6 +214,7 @@ export class FieldScene {
   private seen = new Set<string>()
   private status = new Map<string, ActivityStatus>()
   private fx: Fx[] = []
+  private fitted = new Map<string, string>()
   private primed = false
   private overflow = 0
 
@@ -693,12 +694,22 @@ export class FieldScene {
   }
 
   private fit(ctx: CanvasRenderingContext2D, s: string, size: number, max: number, weight = 500): string {
-    ctx.font = `${weight} ${Math.max(7.5, size * Math.max(0.9, this.k))}px ${this.palette.mono}`
-    const up = s.toUpperCase()
-    if (ctx.measureText(up).width <= max) return s
-    let cut = s
-    while (cut.length > 1 && ctx.measureText(`${cut.toUpperCase()}…`).width > max) cut = cut.slice(0, -1)
-    return `${cut.trimEnd()}…`
+    const font = `${weight} ${Math.max(7.5, size * Math.max(0.9, this.k))}px ${this.palette.mono}`
+    const key = `${font}|${max}|${s}`
+    const known = this.fitted.get(key)
+    if (known !== undefined) return known
+    ctx.font = font
+    let out = s
+    if (ctx.measureText(s.toUpperCase()).width > max) {
+      let cut = s
+      while (cut.length > 1 && ctx.measureText(`${cut.toUpperCase()}…`).width > max) {
+        cut = cut.slice(0, -1)
+      }
+      out = `${cut.trimEnd()}…`
+    }
+    if (this.fitted.size >= 200) this.fitted.clear()
+    this.fitted.set(key, out)
+    return out
   }
 
   private poly(ctx: CanvasRenderingContext2D, pts: Pt[], fill: string | null, stroke: string | null): void {

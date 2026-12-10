@@ -1,16 +1,10 @@
 import type { FleetSpan } from '../../../../shared/types'
-import { dur, shortTokens, type FleetUnit } from './useFleet'
+import { KIND_GLYPH, dur, shortTokens, type FleetUnit } from './useFleet'
 
 interface Props {
   units: FleetUnit[]
   now: number
   onOpen: (sessionId: string) => void
-}
-
-const KIND_GLYPH: Record<FleetSpan['kind'], string> = {
-  tool: '⚙',
-  subagent: '⧉',
-  task: '⌁',
 }
 
 /** barra de progresso de um subagente: sem total conhecido, mostra fôlego (tools usadas) */
