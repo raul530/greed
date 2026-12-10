@@ -148,10 +148,15 @@ function readBudget(dir: string): number {
   return opt.readConfig(dir).WAKE_LINES
 }
 
+/** Quantas entradas o log de memória do projeto tem: o id da próxima que entrar. */
 export function memoryLength(projectId: string): number {
   return opt.logLen(ensure(projectId))
 }
 
+/**
+ * Os fatos que entraram na memória do projeto desde `from`, prontos para ir na
+ * frente da próxima mensagem. null quando nada novo entrou.
+ */
 export function memorySince(
   projectId: string,
   from: number,
