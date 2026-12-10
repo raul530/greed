@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { InsightsReport, UsageRow } from '../../../shared/types'
 import { api } from '../api'
+import { fmtTokens } from './UsageChip'
 
 /**
  * De onde saiu o consumo. Vem dos transcripts locais do Claude Code, não do
@@ -11,17 +12,24 @@ export function UsageInsights() {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const [hours, setHours] = useState(24)
+  const latest = useRef(0)
 
   const load = useCallback((h: number) => {
+    const id = ++latest.current
     setBusy(true)
     api
       .insights(h)
       .then((r) => {
+        if (id !== latest.current) return
         setReport(r)
         setError(null)
       })
-      .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setBusy(false))
+      .catch((e: unknown) => {
+        if (id === latest.current) setError(e instanceof Error ? e.message : String(e))
+      })
+      .finally(() => {
+        if (id === latest.current) setBusy(false)
+      })
   }, [])
 
   useEffect(() => load(hours), [load, hours])
@@ -55,8 +63,8 @@ export function UsageInsights() {
           <p className="insights-src">
             Aproximado, só das sessões desta máquina. Não inclui claude.ai nem outro dispositivo.
             <br />
-            {report.calls.toLocaleString('pt-BR')} chamadas · {fmt(report.tokens)} tokens contando
-            leitura de cache
+            {report.calls.toLocaleString('pt-BR')} chamadas · {fmtTokens(report.tokens)} tokens
+            contando leitura de cache
           </p>
 
           <ul className="characteristics">
@@ -82,12 +90,6 @@ export function UsageInsights() {
   )
 }
 
-function fmt(n: number): string {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-  if (n >= 1_000) return `${Math.round(n / 1_000)}k`
-  return String(n)
-}
-
 function RankTable({ title, rows }: { title: string; rows: UsageRow[] }) {
   if (rows.length === 0) return null
   return (
@@ -97,14 +99,14 @@ function RankTable({ title, rows }: { title: string; rows: UsageRow[] }) {
         <span>fatia</span>
       </div>
       <ul>
-        {rows.map((r) => (
-          <li key={r.label}>
+        {rows.map((r, i) => (
+          <li key={i}>
             <span className="rank-label" title={r.label}>
               {r.label}
             </span>
             {/* a barra é o próprio fundo da linha: lê a proporção sem precisar de gráfico */}
             <span className="rank-bar" style={{ width: `${r.share}%` }} aria-hidden="true" />
-            <span className="rank-tokens">{fmt(r.tokens)}</span>
+            <span className="rank-tokens">{fmtTokens(r.tokens)}</span>
             <b className="rank-share">{r.share}%</b>
           </li>
         ))}
