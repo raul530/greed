@@ -1,6 +1,7 @@
 import { Brain, Check, Clock, Paperclip, Wrench, X } from 'lucide-react'
 import { memo, useEffect, useRef, useState } from 'react'
 import type { TranscriptEntry } from '../../../shared/types'
+import { toolLabel } from '../toolLabel'
 import { Markdown } from './Markdown'
 
 const Entry = memo(function Entry({ entry }: { entry: TranscriptEntry }) {
@@ -51,7 +52,7 @@ const Entry = memo(function Entry({ entry }: { entry: TranscriptEntry }) {
           </span>
           <span className="tool-name">
             <Wrench size={10} />
-            {entry.name}
+            {toolLabel(entry.name)}
           </span>
           <span className="tool-sum">{entry.result || entry.summary}</span>
         </div>
@@ -68,7 +69,7 @@ const Entry = memo(function Entry({ entry }: { entry: TranscriptEntry }) {
       return (
         <div className={`perm-line ${entry.decision ?? 'pending'}`} title={entry.summary}>
           <Mark size={11} />
-          {label} — {entry.toolName}
+          {label} — {toolLabel(entry.toolName)}
         </div>
       )
     }

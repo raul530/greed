@@ -1,5 +1,6 @@
 import { Lock } from 'lucide-react'
 import type { PermissionRequest } from '../../../shared/types'
+import { toolLabel } from '../toolLabel'
 
 function formatInput(input: unknown): string {
   try {
@@ -33,7 +34,7 @@ export function PermissionDock({ permissions, onPermission }: Props) {
           <span className="perm-siren">
             <Lock size={13} />
           </span>
-          Pedido de permissão: <b>{permission.toolName}</b>
+          Pedido de permissão: <b>{toolLabel(permission.toolName)}</b>
           {queued > 0 && <span className="perm-queue">+{queued} na fila</span>}
         </div>
         <pre className="perm-body">{formatInput(permission.input)}</pre>
