@@ -31,17 +31,12 @@ async function j<T>(url: string, init?: RequestInit): Promise<T> {
 }
 
 /** POST dos bytes crus de um arquivo; devolve o caminho relativo e o absoluto. */
-async function upload(url: string, file: File): Promise<{ path: string; abs: string }> {
-  const res = await fetch(`${url}?name=${encodeURIComponent(file.name)}`, {
+function upload(url: string, file: File): Promise<{ path: string; abs: string }> {
+  return j(`${url}?name=${encodeURIComponent(file.name)}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream' },
     body: file,
   })
-  if (!res.ok) {
-    const body = (await res.json().catch(() => null)) as { error?: string } | null
-    throw new Error(body?.error ?? `HTTP ${res.status}`)
-  }
-  return res.json() as Promise<{ path: string; abs: string }>
 }
 
 export interface BrowseResult {
@@ -118,7 +113,8 @@ export const api = {
     j<{ commands: SlashCmd[]; btw: BtwExchange[] }>(
       `/api/sessions/${encodeURIComponent(sessionId)}/commands`,
     ),
-  // html que o agente escreveu na pasta de trabalho, mais recente primeiro
+  // arquivos (html, md, svg, pdf, csv, txt) que o agente escreveu na pasta de trabalho,
+  // mais recente primeiro
   previewFiles: (sessionId: string) =>
     j<{ files: { rel: string; mtime: number; root: number; last: boolean }[] }>(
       `/api/sessions/${encodeURIComponent(sessionId)}/preview`,

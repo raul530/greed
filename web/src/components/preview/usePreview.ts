@@ -21,7 +21,10 @@ function loadHidden(sessionId: string): number {
   }
 }
 
-/** Lista os HTML da pasta da sessão. Só relê quando um turno termina — sem polling. */
+/**
+ * Lista os arquivos para ver (html, md, svg, pdf, csv, txt) da pasta da sessão.
+ * Só relê quando um turno termina — sem polling.
+ */
 export function usePreview(sessionId: string, status: SessionMeta['status']) {
   const [files, setFiles] = useState<PreviewFile[]>([])
   const [nonce, setNonce] = useState(0)

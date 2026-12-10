@@ -60,17 +60,18 @@ function capRecord<T>(rows: Record<string, T>, cap: number, keep: number, at: (v
 
 export type Action = { type: 'ws_status'; connected: boolean } | { type: 'server'; msg: ServerMsg }
 
-/** busca de trás pra frente: quem muda é quase sempre a última entrada */
-function indexOfEntry(entries: TranscriptEntry[], id: string): number {
-  for (let i = entries.length - 1; i >= 0; i--) if (entries[i].id === id) return i
+/** busca de trás pra frente: quem muda é quase sempre a última da lista */
+function indexById<T extends { id: string }>(list: T[], id: string): number {
+  for (let i = list.length - 1; i >= 0; i--) if (list[i].id === id) return i
   return -1
 }
 
-function upsertEntry(entries: TranscriptEntry[], entry: TranscriptEntry): TranscriptEntry[] {
-  const i = indexOfEntry(entries, entry.id)
-  if (i === -1) return [...entries, entry]
-  const next = entries.slice()
-  next[i] = entry
+/** troca o item de mesmo id ou acrescenta no fim; sempre devolve uma lista nova */
+function upsertById<T extends { id: string }>(list: T[], item: T): T[] {
+  const i = indexById(list, item.id)
+  if (i === -1) return [...list, item]
+  const next = list.slice()
+  next[i] = item
   return next
 }
 
@@ -118,12 +119,12 @@ export function reducer(state: ClientState, action: Action): ClientState {
       const entries = state.transcripts[msg.sessionId] ?? []
       return {
         ...state,
-        transcripts: { ...state.transcripts, [msg.sessionId]: upsertEntry(entries, msg.entry) },
+        transcripts: { ...state.transcripts, [msg.sessionId]: upsertById(entries, msg.entry) },
       }
     }
     case 'delta': {
       const entries = state.transcripts[msg.sessionId] ?? []
-      const i = indexOfEntry(entries, msg.entryId)
+      const i = indexById(entries, msg.entryId)
       let next: TranscriptEntry[]
       if (i === -1) {
         next = [
@@ -157,17 +158,17 @@ export function reducer(state: ClientState, action: Action): ClientState {
     }
     case 'activity': {
       const list = state.activity[msg.sessionId] ?? []
-      const i = list.findIndex((a) => a.id === msg.item.id)
-      const next = i === -1 ? [...list, msg.item] : list.slice()
-      if (i !== -1) next[i] = msg.item
-      return { ...state, activity: { ...state.activity, [msg.sessionId]: next } }
+      return {
+        ...state,
+        activity: { ...state.activity, [msg.sessionId]: upsertById(list, msg.item) },
+      }
     }
     case 'btw': {
       const list = state.btw[msg.exchange.sessionId] ?? []
-      const i = list.findIndex((b) => b.id === msg.exchange.id)
-      const next = i === -1 ? [...list, msg.exchange] : list.slice()
-      if (i !== -1) next[i] = msg.exchange
-      return { ...state, btw: { ...state.btw, [msg.exchange.sessionId]: next } }
+      return {
+        ...state,
+        btw: { ...state.btw, [msg.exchange.sessionId]: upsertById(list, msg.exchange) },
+      }
     }
     case 'fleet_snapshot': {
       const fleetRuns: Record<string, FleetRun> = {}
