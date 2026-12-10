@@ -30,10 +30,55 @@ export function summarizeToolInput(toolName: string, input: unknown): string {
       const v = obj[key]
       if (typeof v === 'string' && v.trim()) return `${key}: ${truncate(v, 200)}`
     }
-    return truncate(JSON.stringify(obj), 200)
+    return truncate(readable(obj), 200) || toolName
   } catch {
     return toolName
   }
+}
+
+function count(list: unknown[]): string {
+  return `${list.length} ${list.length === 1 ? 'item' : 'itens'}`
+}
+
+function readable(value: unknown): string {
+  if (typeof value === 'string') return value
+  if (Array.isArray(value)) return count(value)
+  if (!value || typeof value !== 'object') return String(value)
+  let obj = value as Record<string, unknown>
+  for (;;) {
+    const keys = Object.keys(obj)
+    const only = keys.length === 1 ? obj[keys[0]] : null
+    if (!only || typeof only !== 'object' || Array.isArray(only)) break
+    obj = only as Record<string, unknown>
+  }
+  return Object.entries(obj)
+    .filter(([, v]) => v !== null && v !== undefined && v !== '')
+    .map(([k, v]) => {
+      if (Array.isArray(v)) return `${k}: ${v.every((x) => typeof x !== 'object') ? v.join(', ') : count(v)}`
+      return `${k}: ${typeof v === 'object' ? '{…}' : String(v)}`
+    })
+    .join(' · ')
+}
+
+export function summarizeToolResult(content: unknown): string {
+  const text = Array.isArray(content)
+    ? content
+        .map((b) => {
+          const block = b as { type?: string; text?: unknown; tool_name?: unknown }
+          if (block.type === 'text' && typeof block.text === 'string') return block.text
+          if (block.type === 'tool_reference' && typeof block.tool_name === 'string') return block.tool_name
+          if (block.type === 'image') return '[imagem]'
+          return readable(b)
+        })
+        .join(' · ')
+    : readable(content)
+  const trimmed = text.trim()
+  if (/^[[{]/.test(trimmed)) {
+    try {
+      return truncate(readable(JSON.parse(trimmed)), 200)
+    } catch {}
+  }
+  return truncate(trimmed, 200)
 }
 
 /**

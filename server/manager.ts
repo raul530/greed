@@ -31,13 +31,14 @@ import type { Hub } from './hub'
 import { loadProjectMcpServers } from './mcp'
 import { staleSessions } from './archive'
 import { captureTurn, memoryLength, memorySince, memoryTools, renderMemory } from './memory'
-import { envForProfile, loginCommand } from './profiles'
+import { defaultProfileDir, envForProfile, loginCommand } from './profiles'
 import type { ProjectRegistry } from './projects'
 import { findAllFiles, PREVIEW_EXT, PREVIEW_MAX } from './preview'
 import { store } from './store'
 import { tagAsGreed } from './tags'
+import { bringThreadTo } from './threads'
 import { fallbackTitle, generateTitle } from './titles'
-import { now, summarizeToolInput, toolTarget, truncate, uid } from './util'
+import { now, summarizeToolInput, summarizeToolResult, toolTarget, truncate, uid } from './util'
 
 /** Monta o que o modelo recebe: o texto do usuário + os anexos, nesta ordem. */
 function composeForModel(text: string, attachments: MsgAttachment[]): string {
@@ -1103,6 +1104,12 @@ export class SessionManager {
     const appended = [projectContext, projectMemory, docCatalog]
       .filter(Boolean)
       .join('\n\n---\n\n')
+    const runAs = session.profile ?? defaultProfileDir()
+    if (session.sdkSessionId && runAs) {
+      try {
+        bringThreadTo(runAs, session.sdkSessionId)
+      } catch {}
+    }
     const q = query({
       prompt: queue,
       options: {
@@ -1319,10 +1326,7 @@ export class SessionManager {
           if (b.type !== 'tool_result' || !b.tool_use_id) continue
           noteTurn(live, typeof b.content === 'string' ? b.content : JSON.stringify(b.content))
           const isErr = b.is_error === true
-          const preview = truncate(
-            typeof b.content === 'string' ? b.content : JSON.stringify(b.content),
-            200,
-          )
+          const preview = summarizeToolResult(b.content)
           const cur = findEntry(this.transcript(sessionId), b.tool_use_id)
           if (cur && cur.kind === 'tool') {
             this.replaceEntry(sessionId, {

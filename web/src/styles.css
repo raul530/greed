@@ -3296,6 +3296,14 @@ kbd {
   white-space: nowrap;
 }
 
+.thread-head .thread-owner {
+  flex: none;
+  margin-left: auto;
+  font: 9px var(--mono);
+  font-style: normal;
+  color: var(--primary);
+}
+
 .thread-head i {
   flex: none;
   font: 9px var(--mono);

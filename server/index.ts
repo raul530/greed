@@ -279,10 +279,8 @@ app.get('/api/profiles', (_req, res) => {
 })
 
 app.get('/api/threads', (req, res) => {
-  const raw = req.query.profile ? String(req.query.profile) : null
-  const profile = raw && listProfiles().some((p) => p.dir === raw) ? raw : null
   const limit = Math.min(Math.max(Number(req.query.limit) || 40, 1), 200)
-  res.json({ threads: listThreads(profile, limit) })
+  res.json({ threads: listThreads(limit, String(req.query.q ?? '')) })
 })
 
 app.post('/api/sessions/import', async (req, res) => {
@@ -294,8 +292,8 @@ app.post('/api/sessions/import', async (req, res) => {
     }
     const dir = profile && listProfiles().some((p) => p.dir === profile) ? profile : defaultProfileDir()
     if (!dir) throw new Error('Nenhum perfil do Claude encontrado')
-    const file = findThreadFile(dir, String(threadId ?? ''))
-    if (!file) throw new Error('Thread não encontrada nesse perfil')
+    const file = findThreadFile(String(threadId ?? ''))
+    if (!file) throw new Error('Thread não encontrada')
     const { cwd, title } = describeThread(file)
     const entries = await readThreadEntries(file)
     const session = manager.importSession({

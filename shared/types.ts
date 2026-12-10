@@ -16,7 +16,7 @@ export interface Profile {
 
 export interface ClaudeThread {
   id: string
-  profile: string
+  owner: string | null
   cwd: string
   title: string
   preview: string

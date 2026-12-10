@@ -1,5 +1,6 @@
 import { Bot, Check, Clock, Wrench, X } from 'lucide-react'
 import type { ActivityItem } from '../../../../shared/types'
+import { toolLabel } from '../../toolLabel'
 
 const KIND_ICON: Record<ActivityItem['kind'], typeof Wrench> = {
   tool: Wrench,
@@ -23,7 +24,7 @@ export function ActivityRow({ node }: { node: ActivityItem }) {
       <span className="act-glyph">
         <Glyph size={11} />
       </span>
-      <span className="act-name">{node.name}</span>
+      <span className="act-name">{toolLabel(node.name)}</span>
       {node.detail && <span className="act-detail">{node.detail}</span>}
       <span className="act-meta">
         {node.elapsedMs != null && node.elapsedMs > 0 && `${Math.round(node.elapsedMs / 1000)}s`}

@@ -1,5 +1,6 @@
 import { useMemo } from 'react'
 import type { ActivityItem } from '../../../../shared/types'
+import { toolLabel } from '../../toolLabel'
 
 export interface ActivityView {
   items: ActivityItem[]
@@ -45,7 +46,8 @@ export function useActivity(items: ActivityItem[]): ActivityView {
 
 /** Texto vivo pro rail. Garante que nunca fica vazio enquanto trabalha. */
 export function activityHeadline(a: ActivityView, working: boolean): string {
-  const withDetail = (i: ActivityItem) => (i.detail ? `${i.name}: ${i.detail}` : i.name).slice(0, 130)
+  const withDetail = (i: ActivityItem) =>
+    (i.detail ? `${toolLabel(i.name)}: ${i.detail}` : toolLabel(i.name)).slice(0, 130)
   const run = a.running
   if (run.length === 1) return withDetail(run[0])
   if (run.length > 1) {
