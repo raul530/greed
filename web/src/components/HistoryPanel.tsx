@@ -53,7 +53,7 @@ export function HistoryPanel({ sessions, onClose, onReopen, onRename, onDelete }
                     <button
                       className="history-item"
                       onClick={() => onReopen(s.id)}
-                      title="Reabrir com contexto completo"
+                      data-tip="Reabrir com contexto completo"
                     >
                       <span className="history-title">{s.title}</span>
                       <span className="history-meta">
@@ -64,12 +64,12 @@ export function HistoryPanel({ sessions, onClose, onReopen, onRename, onDelete }
                         {s.attention === 'finished' && ' · ✓ terminou'}
                       </span>
                     </button>
-                    <button className="icon" title="Renomear" onClick={() => setEditing(s.id)}>
+                    <button className="icon" data-tip="Renomear" onClick={() => setEditing(s.id)}>
                       ✎
                     </button>
                     <button
                       className="icon danger"
-                      title="Apagar de vez — leva o transcript junto"
+                      data-tip="Apagar de vez — leva o transcript junto"
                       onClick={() => {
                         if (window.confirm(`Apagar "${s.title}"? O transcript vai junto e não dá pra desfazer.`)) {
                           onDelete(s.id)

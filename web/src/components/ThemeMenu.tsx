@@ -1,5 +1,6 @@
 import { Check, Moon, Sun, SunMoon } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useRef, useState } from 'react'
+import { useDismiss } from './useDismiss'
 
 export const DARK_THEMES = ['orange', 'purple', 'green', 'solar-dark'] as const
 export const LIGHT_THEMES = ['paper', 'sage', 'lilac', 'solar-light'] as const
@@ -70,21 +71,7 @@ export function ThemeMenu({ theme, activeTheme, scheme, onChange }: Props) {
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement | null>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onDown = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setOpen(false)
-    }
-    document.addEventListener('mousedown', onDown)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  useDismiss(open, ref, () => setOpen(false))
 
   const Cur = MODE_META[theme.mode].Icon
 
