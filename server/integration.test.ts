@@ -322,6 +322,11 @@ describe('preview', () => {
         '<svg xmlns="http://www.w3.org/2000/svg"/>',
       )
       fs.writeFileSync(path.join(projDir, 'nota.md'), '# nota')
+      fs.writeFileSync(
+        path.join(projDir, 'pagina.xhtml'),
+        '<html xmlns="http://www.w3.org/1999/xhtml"/>',
+      )
+      fs.writeFileSync(path.join(projDir, 'livro.pdf'), '%PDF-1.4')
     })
   }, 60000)
   afterAll(async () => {
@@ -339,12 +344,14 @@ describe('preview', () => {
     expect(await literal.text()).toContain('# literal')
   })
 
-  it('html e svg saem com sandbox na CSP; o resto não', async () => {
+  it('tudo sai com sandbox na CSP e sem sniffing, menos o pdf', async () => {
     const csp = 'sandbox allow-scripts allow-forms allow-popups'
-    for (const rel of ['entregavel.html', 'desenho.svg']) {
-      expect((await preview(rel)).headers.get('content-security-policy'), rel).toBe(csp)
+    for (const rel of ['entregavel.html', 'desenho.svg', 'pagina.xhtml', 'nota.md']) {
+      const r = await preview(rel)
+      expect(r.headers.get('content-security-policy'), rel).toBe(csp)
+      expect(r.headers.get('x-content-type-options'), rel).toBe('nosniff')
     }
-    expect((await preview('nota.md')).headers.get('content-security-policy')).toBeNull()
+    expect((await preview('livro.pdf')).headers.get('content-security-policy')).toBeNull()
   })
 })
 

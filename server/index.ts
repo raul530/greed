@@ -459,7 +459,8 @@ app.get('/preview/:id/*', (req, res) => {
     res.status(404).send('arquivo não encontrado')
     return
   }
-  if (/\.(html?|svg)$/i.test(real)) {
+  res.setHeader('X-Content-Type-Options', 'nosniff')
+  if (!/\.pdf$/i.test(real)) {
     res.setHeader('Content-Security-Policy', 'sandbox allow-scripts allow-forms allow-popups')
   }
   // ?download=1 faz o navegador salvar em vez de abrir
