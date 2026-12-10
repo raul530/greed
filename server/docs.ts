@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { ask } from './ask'
 import { extractText } from './extract'
-import { now, truncate, uid } from './util'
+import { store } from './store'
+import { now, truncate, uid, unquote } from './util'
 
 // Base de conhecimento de documentos POR PROJETO. Cada anexo é persistido,
 // tem o texto extraído (nativo, sem custo) e uma descrição de 1 linha (Haiku).
@@ -30,24 +31,15 @@ export interface DocMeta {
   sessionId: string
 }
 
-function fileFor(projectId: string): string {
-  return path.join(DOCS_DIR, `${projectId}.json`)
-}
+const keyFor = (projectId: string): string => `docs/${projectId}`
 
 function load(projectId: string): DocMeta[] {
-  try {
-    const parsed = JSON.parse(fs.readFileSync(fileFor(projectId), 'utf8'))
-    return Array.isArray(parsed) ? (parsed as DocMeta[]) : []
-  } catch {
-    return []
-  }
+  const parsed = store.read<unknown>(keyFor(projectId), [])
+  return Array.isArray(parsed) ? (parsed as DocMeta[]) : []
 }
 
 function save(projectId: string, docs: DocMeta[]): void {
-  const file = fileFor(projectId)
-  const tmp = `${file}.tmp`
-  fs.writeFileSync(tmp, JSON.stringify(docs, null, 2))
-  fs.renameSync(tmp, file)
+  store.write(keyFor(projectId), docs)
 }
 
 // serializa a ingestão por projeto (dois anexos ao mesmo tempo não se atropelam)
@@ -70,7 +62,7 @@ async function describe(name: string, format: string, sample: string): Promise<s
       `Nome: ${name} (${format})\nTrecho:\n${truncate(sample, 2000)}`,
   )
   if (!result) return ''
-  const desc = result.trim().replace(/^["\'\u201c\u201d]+|["\'\u201c\u201d.]+$/g, '')
+  const desc = unquote(result)
   return desc ? truncate(desc, 160) : ''
 }
 

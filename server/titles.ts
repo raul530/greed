@@ -1,5 +1,5 @@
 import { ask } from './ask'
-import { truncate } from './util'
+import { truncate, unquote } from './util'
 
 /** Título imediato, derivado do primeiro prompt (fallback e placeholder). */
 export function fallbackTitle(prompt: string): string {
@@ -18,6 +18,6 @@ export async function generateTitle(firstPrompt: string): Promise<string | null>
       truncate(firstPrompt, 500),
   )
   if (!result) return null
-  const title = result.trim().replace(/^["\'\u201c\u201d]+|["\'\u201c\u201d.]+$/g, '')
+  const title = unquote(result)
   return title ? truncate(title, 60) : null
 }
