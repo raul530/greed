@@ -29,6 +29,7 @@ async function boot(extraEnv: Record<string, string>, seed?: (cwd: string) => vo
   delete env.GREED_ALLOWED_HOSTS
   delete env.GREED_SERVE_STATIC
   env.GREED_PORT = '0'
+  env.CLAUDE_CODE_OAUTH_TOKEN = 'test-token'
   Object.assign(env, extraEnv)
   const child = spawn(process.execPath, [tsxCli, path.join(repo, 'server', 'index.ts')], { cwd, env })
   let out = ''
@@ -56,8 +57,12 @@ async function boot(extraEnv: Record<string, string>, seed?: (cwd: string) => vo
     cwd,
     stop: () =>
       new Promise<void>((resolve) => {
-        if (child.exitCode !== null) return resolve()
-        child.on('exit', () => resolve())
+        const done = () => {
+          fs.rmSync(cwd, { recursive: true, force: true })
+          resolve()
+        }
+        if (child.exitCode !== null) return done()
+        child.on('exit', done)
         child.kill('SIGTERM')
         setTimeout(() => child.kill('SIGKILL'), 3000).unref()
       }),
@@ -181,7 +186,69 @@ describe('bind padrão (127.0.0.1, sem env)', () => {
     expect(await wsAbre(url, 'http://localhost:5173')).toBe(true)
     expect(await wsAbre(url, 'http://evil.com')).toBe(false)
   }, 15000)
+
+  it('rotas de upload só aceitam octet-stream de uma Origin permitida', async () => {
+    const rotas = [
+      '/api/sessions/s1/attachments?name=a.txt',
+      '/api/projects/p1/attachments?name=a.txt',
+      '/api/projects/p1/memory/import',
+    ]
+    const post = async (rota: string, headers: Record<string, string>) => {
+      const r = await fetch(`http://127.0.0.1:${srv.port}${rota}`, {
+        method: 'POST',
+        headers,
+        body: 'x',
+      })
+      return { status: r.status, error: ((await r.json()) as { error: string }).error }
+    }
+    for (const rota of rotas) {
+      const texto = await post(rota, { 'Content-Type': 'text/plain' })
+      expect(texto, rota).toEqual({ status: 400, error: 'Envie o arquivo como octet-stream' })
+      const octet = { 'Content-Type': 'application/octet-stream' }
+      const fora = await post(rota, { ...octet, Origin: 'http://evil.com' })
+      expect(fora, rota).toEqual({ status: 403, error: 'Origin não permitida' })
+      const local = await post(rota, { ...octet, Origin: 'http://localhost:5173' })
+      expect(local.error, rota).toMatch(/não encontrad/)
+    }
+  })
 })
+
+/** projeto p1 com a sessão s1 e um entregável, para os testes do preview */
+function semearProjeto(cwd: string): string {
+  const projDir = path.join(cwd, 'proj')
+  fs.mkdirSync(projDir, { recursive: true })
+  fs.writeFileSync(path.join(projDir, 'entregavel.html'), '<h1>ok</h1>')
+  const dataDir = path.join(cwd, 'data')
+  fs.mkdirSync(dataDir, { recursive: true })
+  fs.writeFileSync(
+    path.join(dataDir, 'projects.json'),
+    JSON.stringify([{ id: 'p1', name: 'teste', path: projDir, createdAt: Date.now() }]),
+  )
+  fs.writeFileSync(
+    path.join(dataDir, 'sessions.json'),
+    JSON.stringify([
+      {
+        id: 's1',
+        projectId: 'p1',
+        projectName: 'teste',
+        title: 'teste',
+        sdkSessionId: null,
+        model: null,
+        effort: null,
+        permissionMode: 'default',
+        codebasePath: null,
+        profile: null,
+        open: false,
+        status: 'idle',
+        attention: null,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        lastError: null,
+      },
+    ]),
+  )
+  return projDir
+}
 
 // ── GREED_HOST fora do loopback: cabeçalhos viram obrigatórios ─────────────
 
@@ -189,46 +256,11 @@ const ip = ipForaDoLoopback()
 
 describe.skipIf(!ip)('bind na rede (GREED_HOST + GREED_ALLOWED_HOSTS)', () => {
   let srv: Booted
-  let projDir: string
-  let foraDir: string
 
   beforeAll(async () => {
     srv = await boot({ GREED_HOST: ip as string, GREED_ALLOWED_HOSTS: 'mac.ts.net' }, (cwd) => {
-      // um projeto com um entregável dentro e um segredo fora, pro teste do preview
-      projDir = path.join(cwd, 'proj')
-      foraDir = cwd
-      fs.mkdirSync(projDir, { recursive: true })
-      fs.writeFileSync(path.join(projDir, 'entregavel.html'), '<h1>ok</h1>')
-      fs.writeFileSync(path.join(foraDir, 'segredo.txt'), 'não era pra ler isto')
-      const dataDir = path.join(cwd, 'data')
-      fs.mkdirSync(dataDir, { recursive: true })
-      fs.writeFileSync(
-        path.join(dataDir, 'projects.json'),
-        JSON.stringify([{ id: 'p1', name: 'teste', path: projDir, createdAt: Date.now() }]),
-      )
-      fs.writeFileSync(
-        path.join(dataDir, 'sessions.json'),
-        JSON.stringify([
-          {
-            id: 's1',
-            projectId: 'p1',
-            projectName: 'teste',
-            title: 'teste',
-            sdkSessionId: null,
-            model: null,
-            effort: null,
-            permissionMode: 'default',
-            codebasePath: null,
-            profile: null,
-            open: false,
-            status: 'idle',
-            attention: null,
-            createdAt: Date.now(),
-            updatedAt: Date.now(),
-            lastError: null,
-          },
-        ]),
-      )
+      semearProjeto(cwd)
+      fs.writeFileSync(path.join(cwd, 'segredo.txt'), 'não era pra ler isto')
     })
   }, 60000)
   afterAll(async () => {
@@ -273,6 +305,46 @@ describe.skipIf(!ip)('bind na rede (GREED_HOST + GREED_ALLOWED_HOSTS)', () => {
       expect(r.status, escape).toBe(404)
       expect(r.body).not.toContain('não era pra ler isto')
     }
+  })
+})
+
+// ── preview: nome com % e página sem poder agir como o app ─────────────────
+
+describe('preview', () => {
+  let srv: Booted
+  beforeAll(async () => {
+    srv = await boot({}, (cwd) => {
+      const projDir = semearProjeto(cwd)
+      fs.writeFileSync(path.join(projDir, 'relatorio 100%.html'), '<h1>cem</h1>')
+      fs.writeFileSync(path.join(projDir, 'a%20b.md'), '# literal')
+      fs.writeFileSync(
+        path.join(projDir, 'desenho.svg'),
+        '<svg xmlns="http://www.w3.org/2000/svg"/>',
+      )
+      fs.writeFileSync(path.join(projDir, 'nota.md'), '# nota')
+    })
+  }, 60000)
+  afterAll(async () => {
+    await srv?.stop()
+  })
+
+  const preview = (rel: string) => fetch(`http://127.0.0.1:${srv.port}/preview/s1/${rel}`)
+
+  it('o nome do arquivo é decodificado uma vez só', async () => {
+    const cem = await preview('relatorio%20100%25.html')
+    expect(cem.status).toBe(200)
+    expect(await cem.text()).toContain('<h1>cem</h1>')
+    const literal = await preview('a%2520b.md')
+    expect(literal.status).toBe(200)
+    expect(await literal.text()).toContain('# literal')
+  })
+
+  it('html e svg saem com sandbox na CSP; o resto não', async () => {
+    const csp = 'sandbox allow-scripts allow-forms allow-popups'
+    for (const rel of ['entregavel.html', 'desenho.svg']) {
+      expect((await preview(rel)).headers.get('content-security-policy'), rel).toBe(csp)
+    }
+    expect((await preview('nota.md')).headers.get('content-security-policy')).toBeNull()
   })
 })
 
